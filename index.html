@@ -161,6 +161,13 @@ main{flex:1;min-height:0;overflow:auto}
 .opart .thumbs img{width:76px;height:76px}
 .opart .opn b{display:block;font-size:14px}
 .opart .opp{font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.dlc{margin-top:6px;text-align:right}
+.dlv{display:inline-block;padding:7px 11px;border-radius:8px;font-size:13px;font-weight:800;background:#FDE2E4;color:var(--red);box-shadow:inset 0 0 0 1px var(--red);white-space:nowrap}
+.dlv.on{background:#DDF3E5;color:var(--ok);box-shadow:inset 0 0 0 1px var(--ok)}
+.dlv.ro{cursor:default}
+.dlw{display:block;font-size:11.5px;color:var(--muted);font-weight:500;margin-top:3px;white-space:normal}
+.opart .opn b{overflow-wrap:anywhere}
+@media (max-width:560px){.opart{grid-template-columns:auto minmax(0,1fr);row-gap:6px}.opart .opp{grid-column:2;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.opart .dlc{margin-top:0}}
 .nophoto{display:flex;width:76px;height:76px;border:2px dashed var(--red);border-radius:8px;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--red);text-align:center}
 .ok{color:var(--ok);font-weight:800}
 .dh{padding:10px 16px 0;font-weight:800;color:var(--navy);font-size:14px}
@@ -292,6 +299,10 @@ main{flex:1;min-height:0;overflow:auto}
 .blist .j{font-weight:900;color:var(--navy);font-size:17px}
 .blist .o{font-size:13px;color:var(--muted)}
 .choice{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.who-list{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.who-list button{text-align:left;padding:13px 14px;border-radius:10px;background:var(--track);font-weight:800;color:var(--navy);font-size:16px}
+.who-list button.on{background:var(--navy);color:#fff}
+.who-list button small{display:block;font-weight:600;font-size:12px;opacity:.75;margin-top:2px}
 .zoom{position:fixed;inset:0;background:rgba(14,30,70,.92);display:none;align-items:center;justify-content:center;z-index:20;overflow:auto}
 .zoom.on{display:flex}
 .zoom img{width:auto;max-width:96vw;max-height:96vh;background:#fff}
@@ -2730,6 +2741,13 @@ const CONU_COL={'FIM Europe':'var(--s1)','FIM Asia':'var(--s5)','FIM Oceania':'v
 // Bike status: detail zones photographed before and after the event.
 const ZONES=[['left','Left side'],['right','Right side'],['front','Front'],['rear','Rear'],['top','Top · tank · seat'],['engine','Engine · exhaust'],['wheels','Wheels · brakes'],['other','Other details']];
 const PHASES={before:'Before the event',after:'After the event'};
+// Who can use the app: everyone signs in with the shared user and then picks their name here (it goes on every record).
+const TEAM=['Sergio Barat Vizcaí','Vendel Templom','Andrea Stefano Brambilla','Riccardo Sammarone','Javier Barneto Sánchez','Anthony James Patterson','Marco Alberti'];
+// Who ticks the parts as delivered (when he hands them over).
+const DELIVERY_BY=['Marco Alberti'];
+const canDeliver=()=>DELIVERY_BY.includes(ME.name);
+// Sign-in with a user name: "crewchief" = the Supabase user crewchief@jir-icg.app (a full email also works).
+const LOGIN_DOMAIN='jir-icg.app';
 
 // ================= this device: user name, championship, view =================
 const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
@@ -2799,7 +2817,7 @@ const hasWork=n=>batchesOf(n).some(b=>b.lines.length||b.signed||photosOf(b.id).l
 const openRiders=()=>RIDERS.map(r=>r.n).filter(hasWork);
 const unsigned=n=>batchesOf(n).filter(b=>!b.signed&&b.lines.length).length;
 // Orders badge: orders placed and not completed yet (both championships).
-function refreshCount(){const k=allOrders().filter(o=>stOf(o.b)==='placed').length;$('#invCnt').textContent=k;$('#invCnt').style.display=k?'':'none'}
+function refreshCount(){const k=allOrders().filter(o=>['placed','part'].includes(stOf(o.b))).length;$('#invCnt').textContent=k;$('#invCnt').style.display=k?'':'none'}
 
 // ================= log =================
 const LOGTYPES={transport:'Transport damage',obs:'Observation',bike:'Bike change'};
@@ -3006,8 +3024,8 @@ function invPane(){
   const sel=(id,opts,v)=>`<select id="${id}">${opts.map(([k,l])=>`<option value="${esc(k)}" ${k===v?'selected':''}>${esc(l)}</option>`).join('')}</select>`;
   const dd=d||{session:'',kind:'crash',notes:'',lines:[]};const t=lineTot(dd.lines),miss=missingPhotos(d).length,editing=d&&d.edits?.length;
   P.innerHTML=`${placed.length?`<div class="done"><div class="dh" style="padding:0 0 2px">Orders placed <span class="sub" style="font-weight:500">· tap one to see its parts and photos</span></div>${placed.map(b=>{const t=lineTot(b.lines),pc=photosOf(b.id).length,op=OPENO.has(b.id);return `<div class="dl1" data-open="${b.id}" style="cursor:pointer"><span class="ok">${op?'▾':'✓'}</span><b>${esc(fmtTS(b.created))}</b>
-      <span>${esc([b.session,KINDS[b.kind]].filter(Boolean).join(' · '))}</span><span class="sub">${t.count} part${t.count>1?'s':''} · ${pc} photo${pc===1?'':'s'} · ${esc(b.signed.name)}${b.signed.by&&b.signed.by!==b.signed.name?' · by '+esc(b.signed.by):''}${b.edits?.length?' · edited':''}</span>${b.done?'<span class="pill sent">Completed</span>':''}<span class="r">${eur(t.t)}</span><button class="back" data-edit="${b.id}" style="padding:0 0 0 6px">Edit</button></div>
-      ${op?`<div class="odet">${partRows(b)}
+      <span>${esc([b.session,KINDS[b.kind]].filter(Boolean).join(' · '))}</span><span class="sub">${t.count} part${t.count>1?'s':''} · ${pc} photo${pc===1?'':'s'} · ${esc(b.signed.name)}${b.signed.by&&b.signed.by!==b.signed.name?' · by '+esc(b.signed.by):''}${b.edits?.length?' · edited':''}</span>${stOf(b)!=='placed'?`<span class="pill ${ST[stOf(b)][1]}">${ST[stOf(b)][0]}</span>`:''}<span class="r">${eur(t.t)}</span><button class="back" data-edit="${b.id}" style="padding:0 0 0 6px">Edit</button></div>
+      ${op?`<div class="odet" data-ob="${b.id}">${partRows(b)}
         ${(()=>{const g=photosOf(b.id).filter(p=>!b.lines.some(l=>l.key===p.zone));return g.length?`<div class="ol"><span>Other crash photos</span></div><div class="thumbs">${thumbsHTML(g,false)}</div>`:''})()}
         ${b.notes?`<div class="sub">Notes: ${esc(b.notes)}</div>`:''}</div>`:''}`}).join('')}</div>`:''}
     <div class="dh">${editing?`Changing the order of ${esc(fmtTS(d.created))}`:placed.length?'New order':'Order'} ${d?'':'<span style="font-weight:500;color:var(--muted)">— tap a broken part in the list to start</span>'}</div>
@@ -3032,6 +3050,8 @@ function invPane(){
   P.querySelectorAll('[data-edit]').forEach(b=>b.onclick=e=>{e.stopPropagation();reopenOrder(n,b.dataset.edit)});
   P.querySelectorAll('[data-open]').forEach(x=>x.onclick=()=>{const id=x.dataset.open;OPENO.has(id)?OPENO.delete(id):OPENO.add(id);invPane()});
   P.querySelectorAll('.odet .thumbs').forEach(x=>wireThumbs(x));
+  P.querySelectorAll('.odet [data-dl]').forEach(x=>x.onclick=e=>{e.stopPropagation();const id=x.closest('.odet').dataset.ob,b=DOCS.get(id)?.data;if(!b)return;
+    const i=+x.dataset.dl;setDelivered(id,i,!b.lines[i].dl);invPane()});
   $('#addPh').onclick=()=>{const b=ensureDraft(n);shoot({ref:b.id,n,label:`#${n} · other crash photos`},()=>{drawThumbs();refreshCount()})};
   $('#sign').onclick=()=>openSign(n);$('#sendAll').onclick=()=>exportDeliveries();
   drawThumbs();
@@ -3044,7 +3064,7 @@ function reopenOrder(n,id){
   const b=batchesOf(n).find(x=>x.id===id);if(!b)return;const cur2=workOf(n);
   if(cur2&&cur2.id!==id&&cur2.lines.length&&!confirm('There is another order not placed yet for this rider. It stays saved; continue editing the older one?'))return;
   if(!confirm(`Change the order of ${fmtTS(b.created)}? It will have to be signed again.`))return;
-  b.edits=[...(b.edits||[]),{ts:now(),by:ME.name||'',was:b.signed}];b.signed=null;b.sent=null;b.done=null;saveBatch(b);EDIT[n]=id;
+  b.edits=[...(b.edits||[]),{ts:now(),by:ME.name||'',was:b.signed}];b.signed=null;b.sent=null;saveBatch(b);EDIT[n]=id;
   addLog(n,'obs',`Order of ${fmtTS(b.created)} reopened to change it`);ptab='inv';invPane();list();mobBar();toast('Order reopened: change it and place it again');
 }
 
@@ -3066,7 +3086,7 @@ function openSign(n){
     <div class="meta" style="padding:0 0 12px;border:0"><label>Session *<select id="pvSess">${opts([['','— choose —'],...SESSIONS.map(s=>[s,s])],b.session)}</select></label>
       <label>Reason<select id="pvKind">${opts(Object.entries(KINDS),b.kind)}</select></label></div>
     <div style="overflow-x:auto">${previewTable(n,b)}</div><div class="thumbs" id="pvThumbs"></div>
-    <div class="sigwrap"><label>Crew chief (name)<input id="sigName" placeholder="Name and surname" value="${esc(b.edits?.length?b.edits[b.edits.length-1].was?.name||'':'')}" autocomplete="off"></label>
+    <div class="sigwrap"><label>Crew chief (name)<input id="sigName" placeholder="Name and surname" value="${esc((b.edits?.length&&b.edits[b.edits.length-1].was?.name)||(TEAM.includes(ME.name)?ME.name:''))}" autocomplete="off"></label>
       <div class="padh"><span>Crew chief signature</span><button class="back" id="sigClr" style="padding:0">Clear</button></div>
       <canvas class="pad" id="pad"></canvas>
       <p class="sub" style="margin:0">By signing, the crew chief places the order for the parts above. It can be changed later from the order history (it will have to be signed again).</p>
@@ -3212,8 +3232,11 @@ function refreshStockHead(){const all=stockAll(),k=$$('.ivh .k b');if(k.length<3
 // ---- Orders: history of every order (newest first), both championships; tap one to see, edit or mark it completed ----
 // Status: open (parts chosen, not placed) → placed (crew chief signed) → completed (done: {ts, by}, parts handed over).
 const allOrders=()=>[...DOCS.values()].filter(d=>d.kind==='batch'&&!d.del&&CHAMPS[d.champ]&&d.data.lines.length).map(d=>({b:d.data,champ:d.champ}));
-const stOf=b=>b.done?'done':b.signed?'placed':'open';
-const ST={open:['Not placed','uns'],placed:['Placed','open'],done:['Completed','sent']};
+// Each part line has dl = {ts, by} once Marco Alberti marks it delivered; an order is Completed when all its parts are delivered.
+const nDelivered=b=>b.lines.filter(l=>l.dl).length;
+const stOf=b=>!b.signed?'open':nDelivered(b)===b.lines.length?'done':nDelivered(b)?'part':'placed';
+const ST={open:['Not placed','uns'],placed:['Placed','open'],part:['Partly delivered','open'],done:['Completed','sent']};
+const lastDelivery=b=>b.lines.map(l=>l.dl).filter(Boolean).sort((x,y)=>y.ts.localeCompare(x.ts))[0];
 const riderIn=(c,n)=>CHAMPS[c]?.RIDERS.find(r=>r.n==n);
 let OF={c:'all',s:'all'};
 function vInvoices(){
@@ -3228,10 +3251,10 @@ function vInvoices(){
       <span class="oses"><b>${esc(b.session||'—')}</b><small>${esc(KINDS[b.kind]||'')}</small></span>
       <span class="ocnt">${t.count} part${t.count>1?'s':''} · ${pc} photo${pc===1?'':'s'}</span>
       <span class="otot">${t.na&&!t.t?'<span class="na">to confirm</span>':eur(t.t)}</span>
-      <span class="ost"><span class="pill ${sc}">${sl}</span></span></button>`};
+      <span class="ost"><span class="pill ${sc}">${sl}${stOf(b)==='part'?` ${nDelivered(b)}/${b.lines.length}`:''}</span></span></button>`};
   $('#main').innerHTML=`<div class="sum ord">
     <div class="ofil"><div class="seg">${chip('c','all','All')}${Object.keys(CHAMPS).map(c=>chip('c',c,`${c} ${CHAMPS[c].cls}`)).join('')}</div>
-      <div class="seg">${chip('s','all','All',byS('all'))}${chip('s','open','Not placed',byS('open'))}${chip('s','placed','Placed',byS('placed'))}${chip('s','done','Completed',byS('done'))}</div></div>
+      <div class="seg">${chip('s','all','All',byS('all'))}${chip('s','open','Not placed',byS('open'))}${chip('s','placed','Placed',byS('placed'))}${chip('s','part','Partly delivered',byS('part'))}${chip('s','done','Completed',byS('done'))}</div></div>
     ${os.length?`<div class="ohead"><span>Date</span><span>Rider</span><span>Class</span><span>Session · reason</span><span>Parts</span><span>Total</span><span>Status</span></div>${os.map(row).join('')}`
       :'<p class="empty">No orders here yet.<br>Orders are made from <b>Spare parts</b>: choose the rider and the broken parts.</p>'}
     <div class="acts"><button class="btn" id="sendAll" style="flex:none">Send workbook ${esc(C.cls)} (Excel)</button></div>
@@ -3242,18 +3265,28 @@ function vInvoices(){
   $('#sendAll').onclick=()=>exportDeliveries();
 }
 // Parts of an order, each with its photo(s) beside it (tap to enlarge).
-const partRows=b=>b.lines.map(l=>{const lp=linePhotos(b,l);return `<div class="opart"><div class="thumbs">${thumbsHTML(lp,false)||'<span class="nophoto">No photo</span>'}</div>
+// Placed orders also show Delivered / Not delivered per part; only DELIVERY_BY can tick it (button), everyone else sees it.
+const partRows=b=>b.lines.map((l,i)=>{const lp=linePhotos(b,l),dv=b.signed?(canDeliver()
+    ?`<button class="dlv ${l.dl?'on':''}" data-dl="${i}">${l.dl?'✓ Delivered':'Not delivered'}</button>`
+    :`<span class="dlv ro ${l.dl?'on':''}">${l.dl?'✓ Delivered':'Not delivered'}</span>`)+(l.dl?`<small class="dlw">${esc(l.dl.by)} · ${esc(fmtTS(l.dl.ts))}</small>`:''):'';
+  return `<div class="opart"><div class="thumbs">${thumbsHTML(lp,false)||'<span class="nophoto">No photo</span>'}</div>
   <div class="opn"><b>${l.qty} × ${esc(l.d)}</b><span class="sub">${esc([l.s,l.c].filter(Boolean).join(' · '))}</span></div>
-  <div class="opp">${l.p==null?'<span class="na">to confirm</span>':eur(l.p*l.qty)}</div></div>`}).join('');
-// One order: parts with their photos, who placed it (signature), completion, changes; Edit / Mark completed.
+  <div class="opp">${l.p==null?'<span class="na">to confirm</span>':eur(l.p*l.qty)}${dv?`<div class="dlc">${dv}</div>`:''}</div></div>`}).join('');
+// Marco Alberti ticks / unticks one part (or all) of an order as delivered.
+function setDelivered(id,idx,on){const d=DOCS.get(id);if(!d)return;const b=d.data,ls=idx==null?b.lines:[b.lines[idx]];
+  ls.forEach(l=>{l.dl=on?(l.dl||{ts:now(),by:ME.name||''}):null});saveBatch(b);
+  addLog(b.n,'obs',`${on?'Delivered':'Not delivered'}: ${ls.map(l=>l.qty+' × '+l.d).join(', ')} (order of ${fmtTS(b.created)})`,d.champ);
+  if(stOf(b)==='done'&&on)toast('All parts delivered: order completed')}
+// One order: parts with their photos and delivered status, who placed it (signature), changes; Edit / All delivered.
 function openOrder(id){
-  const d=DOCS.get(id);if(!d)return;const b=d.data,c=CHAMPS[d.champ],r=riderIn(d.champ,b.n),bk=c.BIKES.find(x=>x.id==b.bike),t=lineTot(b.lines),st=stOf(b);
+  const d=DOCS.get(id);if(!d)return;const b=d.data,c=CHAMPS[d.champ],r=riderIn(d.champ,b.n),bk=c.BIKES.find(x=>x.id==b.bike),t=lineTot(b.lines),st=stOf(b),ld=lastDelivery(b);
   const others=photosOf(b.id).filter(p=>!b.lines.some(l=>l.key===p.zone));
   openModal(`<h2>Order — #${b.n} ${esc(r?.name||'')}</h2>
     <div class="mh">${esc(c.cls)} · ${esc(r?.conu||'')} · ${esc(fmtTS(b.created))} · <b>${esc(b.session||'no session')}</b> · ${esc(KINDS[b.kind]||'')}${bk?` · ${esc(bikeTxt(bk))}`:''}${b.notes?`<br>Notes: ${esc(b.notes)}`:''}</div>
-    <p style="margin:0 0 10px"><span class="pill ${ST[st][1]}">${ST[st][0]}</span>
-      ${b.signed?` <span class="sub">Placed by <b>${esc(b.signed.name)}</b> · ${esc(fmtTS(b.signed.ts))}${b.signed.by?' · on the app: '+esc(b.signed.by):''}</span>`:''}
-      ${b.done?`<br><span class="sub">Completed by <b>${esc(b.done.by||'—')}</b> · ${esc(fmtTS(b.done.ts))}</span>`:''}
+    <p style="margin:0 0 10px"><span class="pill ${ST[st][1]}">${ST[st][0]}${st==='part'?` ${nDelivered(b)}/${b.lines.length}`:''}</span>
+      ${b.signed?` <span class="sub">Placed by <b>${esc(b.signed.name)}</b> · ${esc(fmtTS(b.signed.ts))}${b.signed.by&&b.signed.by!==b.signed.name?' · on the app: '+esc(b.signed.by):''}</span>`:''}
+      ${st==='done'&&ld?`<br><span class="sub">All parts delivered · last by <b>${esc(ld.by)}</b> · ${esc(fmtTS(ld.ts))}</span>`:''}
+      ${b.signed&&!canDeliver()&&st!=='done'?`<br><span class="sub">Parts are marked delivered by ${esc(DELIVERY_BY.join(', '))}.</span>`:''}
       ${b.edits?.length?`<br><span class="sub">Changed ${b.edits.length} time${b.edits.length>1?'s':''}: ${b.edits.map(e=>esc(fmtTS(e.ts))+' '+esc(e.by||'')).join(', ')}</span>`:''}</p>
     <div class="odet">${partRows(b)}
       ${others.length?`<div class="ol"><span>Other crash photos</span></div><div class="thumbs">${thumbsHTML(others,false)}</div>`:''}
@@ -3261,17 +3294,15 @@ function openOrder(id){
     ${b.signed?`<div class="sub" style="margin-top:8px">Crew chief signature</div><img class="sig" src="${b.signed.png}" alt="Signature of ${esc(b.signed.name)}">`:''}
     <div class="acts" style="padding:14px 0 0">
       <button class="btn alt" id="oEdit">Edit order</button>
-      ${st==='placed'?'<button class="btn go" id="oDone">Mark as completed</button>':st==='done'?'<button class="btn warn" id="oUndo">Not completed</button>':'<button class="btn go" id="oOpen">Open to place it</button>'}
+      ${!b.signed?'<button class="btn go" id="oOpen">Open to place it</button>':canDeliver()&&st!=='done'?'<button class="btn go" id="oAll">All delivered</button>':''}
       <button class="btn alt" id="oClose">Close</button></div>`);
   $$('#mbox .thumbs').forEach(x=>wireThumbs(x));
-  $('#oClose').onclick=closeModal;
+  $('#oClose').onclick=()=>{closeModal();render()};
   const toRider=()=>{closeModal();if(d.champ!==CH)useChamp(d.champ);go('pick',b.n);ptab='inv'};
   $('#oEdit').onclick=()=>{if(b.signed){toRider();reopenOrder(b.n,id)}else{EDIT[b.n]=id;toRider();panes()}};
   const oo=$('#oOpen');if(oo)oo.onclick=()=>{EDIT[b.n]=id;toRider();panes()};
-  const od=$('#oDone');if(od)od.onclick=()=>{if(!confirm(`Mark the order of #${b.n} (${fmtTS(b.created)}) as completed? The parts have been handed over.`))return;
-    b.done={ts:now(),by:ME.name||''};saveBatch(b);addLog(b.n,'obs',`Order of ${fmtTS(b.created)} completed`,d.champ);toast('Order completed');closeModal();render()};
-  const ou=$('#oUndo');if(ou)ou.onclick=()=>{if(!confirm('Mark this order as not completed again?'))return;
-    b.done=null;saveBatch(b);addLog(b.n,'obs',`Order of ${fmtTS(b.created)} marked as not completed`,d.champ);closeModal();render()};
+  $$('#mbox [data-dl]').forEach(x=>x.onclick=()=>{const i=+x.dataset.dl;setDelivered(id,i,!b.lines[i].dl);openOrder(id)});
+  const oa=$('#oAll');if(oa)oa.onclick=()=>{if(!confirm(`Mark all ${b.lines.length} part(s) of #${b.n} as delivered?`))return;setDelivered(id,null,true);openOrder(id)};
 }
 
 // ---- Log view (all riders) ----
@@ -3307,7 +3338,7 @@ async function buildDeliveries(){
     hdr(ws.getRow(2),['Supplier','Part number','Part name description','QTY.','20% Discount Price','TOTAL','Delivery']);
     let row=3;const first=row;
     for(const b of bs){const lbl=[fmtTS(b.created),b.session,KINDS[b.kind],b.bike!=null&&bikeShort(bikeBy(b.bike))].filter(Boolean).join(' · ');
-      for(const l of b.lines){const x=ws.getRow(row);x.values=[l.s||'',l.c||'',l.d,l.qty,l.p==null?null:Math.round(l.p*1e6)/1e6,{formula:`E${row}*D${row}`,result:l.p==null?0:l.p*l.qty},lbl];
+      for(const l of b.lines){const x=ws.getRow(row);x.values=[l.s||'',l.c||'',l.d,l.qty,l.p==null?null:Math.round(l.p*1e6)/1e6,{formula:`E${row}*D${row}`,result:l.p==null?0:l.p*l.qty},lbl+(l.dl?` · DELIVERED ${fmtTS(l.dl.ts)} ${l.dl.by}`:b.signed?' · not delivered':'')];
         x.getCell(5).numFmt=EURF;x.getCell(6).numFmt=EURF;row++}}
     const tr=ws.getRow(row);tr.getCell(3).value='TOTAL';tr.getCell(4).value=row>first?{formula:`SUM(D${first}:D${row-1})`}:0;
     tr.getCell(6).value=row>first?{formula:`SUM(F${first}:F${row-1})`,result:lineTot(bs.flatMap(b=>b.lines)).t}:0;tr.getCell(6).numFmt=EURF;
@@ -3318,7 +3349,7 @@ async function buildDeliveries(){
         ws.getCell(`A${row}`).value=[fmtTS(b.created),b.session,KINDS[b.kind]].filter(Boolean).join(' · ');ws.getCell(`A${row}`).font={bold:true};
         ws.getCell(`C${row}`).value=`${b.bike!=null?bikeTxt(bikeBy(b.bike)):''}${b.notes?' — '+b.notes:''}`;
         ws.getCell(`F${row}`).value=t.t;ws.getCell(`F${row}`).numFmt=EURF;
-        if(b.signed){ws.getCell(`G${row}`).value=`Placed by ${b.signed.name} · ${fmtTS(b.signed.ts)}${b.done?` · Completed ${fmtTS(b.done.ts)} ${b.done.by||''}`:''}`;row++;
+        if(b.signed){const ld=lastDelivery(b);ws.getCell(`G${row}`).value=`Placed by ${b.signed.name} · ${fmtTS(b.signed.ts)} · ${ST[stOf(b)][0]}${stOf(b)==='done'&&ld?` (${fmtTS(ld.ts)} ${ld.by})`:''}`;row++;
           ws.getRow(row).height=52;const id=wb.addImage({base64:b.signed.png.split(',')[1],extension:'png'});ws.addImage(id,{tl:{col:2,row:row-1},ext:{width:210,height:64}});row++}
         else{ws.getCell(`G${row}`).value='PENDING SIGNATURE';ws.getCell(`G${row}`).font={bold:true,color:{argb:'FFD62839'}};row++}
         row++}}
@@ -3375,21 +3406,19 @@ async function saveXlsx(build,base){
 
 // ================= who is using this device · sync status =================
 let SYNC='local';
-function drawMe(){$('#syncDot').className='dot '+SYNC;$('#meTxt').innerHTML=ME.name?`<b>${esc(ME.name)}</b>`:'<b>Who are you?</b>'}
+function drawMe(){$('#syncDot').className='dot '+SYNC;$('#meTxt').innerHTML=TEAM.includes(ME.name)?`<b>${esc(ME.name)}</b>`:'<b>Who are you?</b>'}
 $('#meBtn').onclick=()=>askName(true);
+// Who is using this device: one of TEAM (a name from before that is not in the list has to be chosen again).
 function askName(force){
-  if(ME.name&&!force)return;
-  const known=[...new Set([...DOCS.values()].map(d=>d.by).filter(Boolean))].sort();
+  if(TEAM.includes(ME.name)&&!force)return;
   const st={local:'This device only (no server configured yet).',online:'Connected: changes are shared instantly.',offline:'No connection: changes are kept on this device and sent when there is signal.',error:'Server error: changes are kept on this device.',login:'Not signed in to the team account.'}[SYNC];
   const pend=OUT.size+POUT.size;
-  openModal(`<h2>Who is using this device?</h2><div class="mh">Your name is saved with every delivery, photo, count and note.</div>
-    <label class="field">Your name<input id="meName" list="meList" value="${esc(ME.name)}" placeholder="Name" autocomplete="off"></label><datalist id="meList">${known.map(k=>`<option value="${esc(k)}">`).join('')}</datalist>
+  openModal(`<h2>Who are you?</h2><div class="mh">Your name is saved with every order, photo, count and note.</div>
+    <div class="who-list">${TEAM.map(n=>`<button class="${n===ME.name?'on':''}" data-me="${esc(n)}">${esc(n)}${DELIVERY_BY.includes(n)?'<small>marks parts delivered</small>':''}</button>`).join('')}</div>
     <p class="note"><span class="dot ${SYNC}" style="display:inline-block;margin-right:6px"></span>${esc(st)}${pend&&CFG.url?` ${pend} change(s) waiting to be sent.`:''}</p>
-    <p class="err" id="meErr"></p>
-    <div class="acts" style="padding:8px 0 0">${SB?'<button class="btn alt" id="meOut">Sign out</button>':''}<button class="btn go" id="meOk">Save</button></div>`,'small');
-  $('#meName').focus();
-  const save=()=>{const v=$('#meName').value.trim();if(!v)return $('#meErr').textContent='Write your name.';ME.name=v;LS.set('icg.me',ME);closeModal();render()};
-  $('#meOk').onclick=save;$('#meName').onkeydown=e=>{if(e.key==='Enter')save()};
+    ${SB||TEAM.includes(ME.name)?`<div class="acts" style="padding:8px 0 0">${SB?'<button class="btn alt" id="meOut">Sign out</button>':''}${TEAM.includes(ME.name)?'<button class="btn alt" id="meClose">Cancel</button>':''}</div>`:''}`,'small');
+  $$('#mbox [data-me]').forEach(b=>b.onclick=()=>{ME.name=b.dataset.me;LS.set('icg.me',ME);closeModal();render();toast('Hello '+ME.name.split(' ')[0])});
+  const cl=$('#meClose');if(cl)cl.onclick=closeModal;
   const so=$('#meOut');if(so)so.onclick=async()=>{if(!confirm('Sign out of the team account on this device?'))return;await SB.auth.signOut();closeModal();setSync('login');showLogin()};
 }
 
@@ -3438,13 +3467,14 @@ function photoBlob(p){if(p.blob)return Promise.resolve(p.blob);if(!SB||!p.path)r
   if(!PDL.has(p.id))PDL.set(p.id,SB.storage.from('photos').download(p.path).then(async({data,error})=>{if(error||!data)return null;p.blob=data;await tx('photos','readwrite',s=>{s.put(p)});return data}).catch(()=>null).finally(()=>PDL.delete(p.id)));
   return PDL.get(p.id)}
 function showLogin(){
-  openModal(`<h2>Team sign in</h2><div class="mh">Use the JiR ICG team account. Ask the team manager for the password.</div>
-    <label class="field">Email<input id="lgMail" type="email" autocomplete="username"></label>
+  openModal(`<h2>Team sign in</h2><div class="mh">Use the JiR ICG team user. Ask the team manager for it.</div>
+    <label class="field">User<input id="lgMail" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="crewchief"></label>
     <label class="field">Password<input id="lgPass" type="password" autocomplete="current-password"></label>
     <p class="err" id="lgErr"></p><div class="acts" style="padding:8px 0 0"><button class="btn go" id="lgOk">Sign in</button></div>`,'small');
   $('#lgMail').focus();
-  const go2=async()=>{$('#lgErr').textContent='';const {error}=await SB.auth.signInWithPassword({email:$('#lgMail').value.trim(),password:$('#lgPass').value});
-    if(error){$('#lgErr').textContent=navigator.onLine?'Wrong email or password.':'No connection. Try again when there is signal.';return}
+  const go2=async()=>{$('#lgErr').textContent='';const u=$('#lgMail').value.trim().toLowerCase(),email=u.includes('@')?u:`${u}@${LOGIN_DOMAIN}`;
+    const {error}=await SB.auth.signInWithPassword({email,password:$('#lgPass').value});
+    if(error){$('#lgErr').textContent=navigator.onLine?'Wrong user or password.':'No connection. Try again when there is signal.';return}
     closeModal();startSync();askName()};
   $('#lgOk').onclick=go2;$('#lgPass').onkeydown=e=>{if(e.key==='Enter')go2()};
 }
@@ -3453,7 +3483,8 @@ function announce(r){
   if(r.del||!r.by||r.by===ME.name||!['batch','log','assign'].includes(r.kind))return;
   const c=CHAMPS[r.champ],other=r.champ!==CH?` (${r.champ} ${c?.cls||''})`:'',d=r.data||{};
   const who=n=>{const x=c?.RIDERS.find(z=>z.n==n);return `#${n}${x?' '+x.sn:''}`};
-  const msg=r.kind==='batch'?`${d.done?'order completed':d.signed?'order placed':'order updated'} for ${who(d.n)}`:r.kind==='log'?`note on ${who(d.n)}`:'bike change';
+  const st=r.kind==='batch'&&d.lines?stOf(d):'';
+  const msg=r.kind==='batch'?`${st==='done'?'all parts delivered':st==='part'?'parts delivered':d.signed?'order placed':'order updated'} for ${who(d.n)}`:r.kind==='log'?`note on ${who(d.n)}`:'bike change';
   toast(`${r.by}: ${msg}${other}`,4500)}
 let started=false;
 function startSync(){
