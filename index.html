@@ -2742,8 +2742,13 @@ const CONU_COL={'FIM Europe':'var(--s1)','FIM Asia':'var(--s5)','FIM Oceania':'v
 // Bike status: detail zones photographed before and after the event.
 const ZONES=[['left','Left side'],['right','Right side'],['front','Front'],['rear','Rear'],['top','Top · tank · seat'],['engine','Engine · exhaust'],['wheels','Wheels · brakes'],['other','Other details']];
 const PHASES={before:'Before the event',after:'After the event'};
-// Who can use the app: everyone signs in with the shared user and then picks their name here (it goes on every record).
-const TEAM=['Sergio Barat Vizcaí','Vendel Templom','Andrea Stefano Brambilla','Riccardo Sammarone','Javier Barneto Sánchez','Anthony James Patterson','Marco Alberti'];
+// Who can use the app. The shared user "crewchief" picks a name from CREW right after signing in (it goes on every record).
+const CREW=['Vendel Templom','Andrea Stefano Brambilla','Riccardo Sammarone','Javier Barneto Sánchez','Anthony James Patterson','Marco Alberti'];
+const ROLE={'Marco Alberti':'Parts Manager'};
+// Personal accounts (Supabase user id → name): signed in as that person directly, no list. Ids, not emails (the web app is public).
+const ACCOUNTS={'58cb6322-f2d6-4abb-a54c-e936fbbfbcc0':'Sergio Barat Vizcaí'};
+const TEAM=[...new Set([...Object.values(ACCOUNTS),...CREW])];
+let ACC=null; // name fixed by the signed-in personal account; null = shared crewchief user
 // Who ticks the parts as delivered (when he hands them over).
 const DELIVERY_BY=['Marco Alberti'];
 const canDeliver=()=>DELIVERY_BY.includes(ME.name);
@@ -3287,7 +3292,7 @@ function openOrder(id){
     <p style="margin:0 0 10px"><span class="pill ${ST[st][1]}">${ST[st][0]}${st==='part'?` ${nDelivered(b)}/${b.lines.length}`:''}</span>
       ${b.signed?` <span class="sub">Placed by <b>${esc(b.signed.name)}</b> · ${esc(fmtTS(b.signed.ts))}${b.signed.by&&b.signed.by!==b.signed.name?' · on the app: '+esc(b.signed.by):''}</span>`:''}
       ${st==='done'&&ld?`<br><span class="sub">All parts delivered · last by <b>${esc(ld.by)}</b> · ${esc(fmtTS(ld.ts))}</span>`:''}
-      ${b.signed&&!canDeliver()&&st!=='done'?`<br><span class="sub">Parts are marked delivered by ${esc(DELIVERY_BY.join(', '))}.</span>`:''}
+      ${b.signed&&!canDeliver()&&st!=='done'?`<br><span class="sub">Parts are marked delivered by ${esc(DELIVERY_BY.map(n=>ROLE[n]?`${n} (${ROLE[n]})`:n).join(', '))}.</span>`:''}
       ${b.edits?.length?`<br><span class="sub">Changed ${b.edits.length} time${b.edits.length>1?'s':''}: ${b.edits.map(e=>esc(fmtTS(e.ts))+' '+esc(e.by||'')).join(', ')}</span>`:''}</p>
     <div class="odet">${partRows(b)}
       ${others.length?`<div class="ol"><span>Other crash photos</span></div><div class="thumbs">${thumbsHTML(others,false)}</div>`:''}
@@ -3409,18 +3414,25 @@ async function saveXlsx(build,base){
 let SYNC='local';
 function drawMe(){$('#syncDot').className='dot '+SYNC;$('#meTxt').innerHTML=TEAM.includes(ME.name)?`<b>${esc(ME.name)}</b>`:'<b>Who are you?</b>'}
 $('#meBtn').onclick=()=>askName(true);
-// Who is using this device: one of TEAM (a name from before that is not in the list has to be chosen again).
+// Signed-in account → who is using the device: a personal account (ACCOUNTS) is that person; the shared crewchief user
+// must pick a name from CREW (a name from before that is not in CREW, e.g. after a personal account signed out, is cleared).
+function setAccount(s){ACC=ACCOUNTS[s?.user?.id]||null;
+  if(ACC)ME.name=ACC;else if(!CREW.includes(ME.name))ME.name='';
+  LS.set('icg.me',ME);drawMe()}
+// Who is using this device: the crewchief user picks one of CREW; a personal account only sees its name and Sign out.
 function askName(force){
-  if(TEAM.includes(ME.name)&&!force)return;
+  const ok=ACC||CREW.includes(ME.name);
+  if(ok&&!force)return;
   const st={local:'This device only (no server configured yet).',online:'Connected: changes are shared instantly.',offline:'No connection: changes are kept on this device and sent when there is signal.',error:'Server error: changes are kept on this device.',login:'Not signed in to the team account.'}[SYNC];
   const pend=OUT.size+POUT.size;
-  openModal(`<h2>Who are you?</h2><div class="mh">Your name is saved with every order, photo, count and note.</div>
-    <div class="who-list">${TEAM.map(n=>`<button class="${n===ME.name?'on':''}" data-me="${esc(n)}">${esc(n)}${DELIVERY_BY.includes(n)?'<small>marks parts delivered</small>':''}</button>`).join('')}</div>
+  openModal((ACC?`<h2>${esc(ACC)}</h2><div class="mh">Signed in with your own account. Your name is saved with every order, photo, count and note.</div>`
+      :`<h2>Who are you?</h2><div class="mh">Your name is saved with every order, photo, count and note.</div>
+    <div class="who-list">${CREW.map(n=>`<button class="${n===ME.name?'on':''}" data-me="${esc(n)}">${esc(n)}${ROLE[n]?`<small>${esc(ROLE[n])}</small>`:''}</button>`).join('')}</div>`)+`
     <p class="note"><span class="dot ${SYNC}" style="display:inline-block;margin-right:6px"></span>${esc(st)}${pend&&CFG.url?` ${pend} change(s) waiting to be sent.`:''}</p>
-    ${SB||TEAM.includes(ME.name)?`<div class="acts" style="padding:8px 0 0">${SB?'<button class="btn alt" id="meOut">Sign out</button>':''}${TEAM.includes(ME.name)?'<button class="btn alt" id="meClose">Cancel</button>':''}</div>`:''}`,'small');
+    ${SB||ok?`<div class="acts" style="padding:8px 0 0">${SB?'<button class="btn alt" id="meOut">Sign out</button>':''}${ok?`<button class="btn alt" id="meClose">${ACC?'Close':'Cancel'}</button>`:''}</div>`:''}`,'small');
   $$('#mbox [data-me]').forEach(b=>b.onclick=()=>{ME.name=b.dataset.me;LS.set('icg.me',ME);closeModal();render();toast('Hello '+ME.name.split(' ')[0])});
   const cl=$('#meClose');if(cl)cl.onclick=closeModal;
-  const so=$('#meOut');if(so)so.onclick=async()=>{if(!confirm('Sign out of the team account on this device?'))return;await SB.auth.signOut();closeModal();setSync('login');showLogin()};
+  const so=$('#meOut');if(so)so.onclick=async()=>{if(!confirm('Sign out of the team account on this device?'))return;await SB.auth.signOut();ACC=null;closeModal();setSync('login');showLogin()};
 }
 
 // ================= sync with the team server (Supabase) =================
@@ -3474,9 +3486,9 @@ function showLogin(){
     <p class="err" id="lgErr"></p><div class="acts" style="padding:8px 0 0"><button class="btn go" id="lgOk">Sign in</button></div>`,'small');
   $('#lgMail').focus();
   const go2=async()=>{$('#lgErr').textContent='';const u=$('#lgMail').value.trim().toLowerCase(),email=u.includes('@')?u:`${u}@${LOGIN_DOMAIN}`;
-    const {error}=await SB.auth.signInWithPassword({email,password:$('#lgPass').value});
+    const {data,error}=await SB.auth.signInWithPassword({email,password:$('#lgPass').value});
     if(error){$('#lgErr').textContent=navigator.onLine?'Wrong user or password.':'No connection. Try again when there is signal.';return}
-    closeModal();startSync();askName()};
+    closeModal();setAccount(data.session);render();startSync();askName()};
   $('#lgOk').onclick=go2;$('#lgPass').onkeydown=e=>{if(e.key==='Enter')go2()};
 }
 // Live notice of what someone else just did (order, note, bike change), saying the championship when it is not the one on screen.
@@ -3502,7 +3514,7 @@ async function syncInit(){
   SB=supabase.createClient(CFG.url,CFG.key,{auth:{persistSession:true,storageKey:'icg.auth',autoRefreshToken:true}});
   const {data:{session}}=await SB.auth.getSession();
   if(!session){setSync('login');showLogin();return}
-  startSync();
+  setAccount(session);render();startSync();
 }
 
 // ================= start =================
