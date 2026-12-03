@@ -302,8 +302,6 @@ main{flex:1;min-height:0;overflow:auto}
 .sigwrap label{font-size:13px;color:var(--muted);display:flex;flex-direction:column;gap:4px}
 .sigwrap input{border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:16px}
 .sigwrap input[readonly]{background:var(--track);border-color:transparent;color:var(--navy);font-weight:800;pointer-events:none}
-.pad{width:100%;height:180px;border:2px dashed var(--line);border-radius:10px;background:#FBFCFE;touch-action:none;cursor:crosshair;display:block;overscroll-behavior:contain;user-select:none;-webkit-user-select:none}
-.padh{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--muted)}
 .blist{display:flex;flex-direction:column;gap:6px;max-height:60vh;overflow:auto;margin:10px 0}
 .blist button{display:grid;grid-template-columns:110px 1fr auto;gap:10px;align-items:center;text-align:left;background:var(--track);border-radius:10px;padding:10px 12px}
 .blist button.cur{outline:3px solid var(--board)}
@@ -2954,7 +2952,7 @@ function vRiders(){
   const groups={};RIDERS.forEach(r=>(groups[r.conu]||(groups[r.conu]=[])).push(r));
   const card=r=>{const t=totals(r.n),b=bikeOf(r.n),u=unsigned(r.n),bs=batchesOf(r.n).filter(x=>x.lines.length),sent=bs.length&&bs.every(x=>x.sent),col=CONU_COL[r.conu]||'var(--navy)';
     const tags=[r.captain?'<span class="tag cap">Captain</span>':'',r.female?'<span class="tag fem">Female</span>':'',
-      t.count?`<span class="tag ${sent?'sent':''}">${sent?'Sent · ':''}${t.na&&!t.t?t.count+' part'+(t.count>1?'s':''):eur(t.t)}</span>`:'',u?`<span class="tag uns">${u} to sign</span>`:''].join('');
+      t.count?`<span class="tag ${sent?'sent':''}">${sent?'Sent · ':''}${t.na&&!t.t?t.count+' part'+(t.count>1?'s':''):eur(t.t)}</span>`:'',u?`<span class="tag uns">${u} not placed</span>`:''].join('');
     return `<button class="plate ${hasWork(r.n)?'has':''}" data-n="${r.n}"><div class="tags">${tags}</div>
       ${portrait(r.n,'ph',col)}<div class="num">${r.n}</div>
       <div class="body"><div class="fn">${esc(r.fn)}</div><div class="sn">${esc(r.sn)}</div>
@@ -3083,16 +3081,16 @@ function invPane(){
 // Photos of the order that are not tied to one of its parts (general crash photos, or parts removed later).
 function drawThumbs(){const E=$('#thumbs'),d=workOf(cur);if(!E)return;const ps=d?photosOf(d.id).filter(p=>!d.lines.some(l=>l.key===p.zone)):[];
   E.innerHTML=ps.length?thumbsHTML(ps,true):'<span class="c">Whole bike, crash scene… (optional). Each part has its own photos above.</span>';wireThumbs(E,()=>{drawThumbs();refreshCount()})}
-// Reopen a placed order to change it: it must be signed again; who and when is kept in edits and in the rider log.
+// Reopen a placed order to change it: it must be placed again; who and when is kept in edits and in the rider log.
 function reopenOrder(n,id){
   const b=batchesOf(n).find(x=>x.id===id);if(!b)return;const cur2=workOf(n);
   if(cur2&&cur2.id!==id&&cur2.lines.length&&!confirm('There is another order not placed yet for this rider. It stays saved; continue editing the older one?'))return;
-  if(!confirm(`Change the order of ${fmtTS(b.created)}? It will have to be signed again.`))return;
+  if(!confirm(`Change the order of ${fmtTS(b.created)}? It will have to be placed again.`))return;
   b.edits=[...(b.edits||[]),{ts:now(),by:ME.name||'',was:b.signed}];b.signed=null;b.sent=null;saveBatch(b);EDIT[n]=id;
   addLog(n,'obs',`Order of ${fmtTS(b.created)} reopened to change it`);ptab='inv';invPane();list();mobBar();toast('Order reopened: change it and place it again');
 }
 
-// ---- preview & signature ----
+// ---- review & place the order ----
 function previewTable(n,b){const t=lineTot(b.lines),r=riderBy(n);
   return `<table class="pv"><tr class="title"><td colspan="6">MATERIAL DELIVERED — ${esc(EVENT.name.toUpperCase())} · ${esc(C.cls)} — #${n} ${esc(r?.name||'')} · ${esc(r?.conu||'')}</td></tr>
   <tr><th>Supplier</th><th>Part number</th><th>Part name description</th><th class="q">QTY.</th><th class="r">20% Discount Price</th><th class="r">TOTAL</th></tr>
@@ -3110,47 +3108,20 @@ function openSign(n){
       <label>Reason<select id="pvKind">${opts(Object.entries(KINDS),b.kind)}</select></label></div>
     <div style="overflow-x:auto">${previewTable(n,b)}</div><div class="thumbs" id="pvThumbs"></div>
     ${miss.length?`<p class="na" style="margin:8px 0 0;font-size:13px">${miss.length} part${miss.length>1?'s':''} without photo: ${esc(miss.map(l=>l.d).join(', '))}. You can place the order now and add the photos later (open the order and tap <b>No photo</b>).</p>`:''}
-    <div class="sigwrap"><label>Crew chief (name)<input id="sigName" readonly tabindex="-1" placeholder="Choose who you are first" value="${esc(TEAM.includes(ME.name)?ME.name:'')}"></label>
-      <div class="padh"><span>Crew chief signature</span><button class="back" id="sigClr" style="padding:0">Clear</button></div>
-      <canvas class="pad" id="pad"></canvas>
-      <p class="sub" style="margin:0">By signing, the crew chief places the order for the parts above. It can be changed later from the order history (it will have to be signed again).</p>
+    <div class="sigwrap"><p class="sub" style="margin:0">${TEAM.includes(ME.name)?`Placed by <b>${esc(ME.name)}</b>, now.`:'Choose who you are first (top right).'} It can be changed later from the order history.</p>
       <p class="err" id="sigErr" role="alert"></p>
-      <div class="acts" style="padding:4px 0 0"><button class="btn alt" id="sigCancel">Back</button><button class="btn go" id="sigOk">Sign & place order</button></div></div>`);
+      <div class="acts" style="padding:4px 0 0"><button class="btn alt" id="sigCancel">Back</button><button class="btn go" id="sigOk">Place order</button></div></div>`);
   const pt=$('#pvThumbs');pt.innerHTML=thumbsHTML(photosOf(b.id),false);wireThumbs(pt);
-  const pad=signPad($('#pad'));$('#sigClr').onclick=()=>pad.clear();
   $('#pvSess').onchange=e=>{b.session=e.target.value;saveBatch(b);$('#sigErr').textContent=''};
   $('#pvKind').onchange=e=>{b.kind=e.target.value;saveBatch(b)};
   $('#sigCancel').onclick=()=>{closeModal();invPane()};
   const err=(msg,el)=>{$('#sigErr').textContent=msg;if(el){el.scrollIntoView({block:'center'});el.focus()}};
   $('#sigOk').onclick=()=>{if(!b.session)return err('Choose the session (FP1, QP, R1…) at the top.',$('#pvSess'));
-    // The name is always the person using the app (chosen at sign-in), it cannot be typed.
+    // Who placed it = the person using the app (chosen after signing in); no signature (user request 3 Dec).
     const name=TEAM.includes(ME.name)?ME.name:'';if(!name){closeModal();askName(true);toast('Choose who you are, then place the order',3500);return}
-    if(pad.empty())return err('The crew chief must sign in the box.');
-    b.signed={name,ts:now(),png:pad.png(),by:ME.name||''};saveBatch(b);
+    b.signed={name,ts:now(),by:ME.name||''};saveBatch(b);
     if(b.edits?.length)addLog(n,'obs',`Order of ${fmtTS(b.created)} changed and placed again (${b.lines.length} line(s), ${eur(lineTot(b.lines).t)})`);
     delete EDIT[n];closeModal();toast(b.edits?.length?'Order changed and placed':'Order placed');render()};
-}
-// Finger/pen signature on a canvas. png() makes a small white-background PNG.
-function signPad(cv){
-  const dpr=window.devicePixelRatio||1,rc=cv.getBoundingClientRect();cv.width=rc.width*dpr;cv.height=rc.height*dpr;
-  const g=cv.getContext('2d');g.scale(dpr,dpr);g.lineWidth=2.6;g.lineCap='round';g.lineJoin='round';g.strokeStyle='#173F8F';g.fillStyle='#173F8F';
-  let drawing=false,last=null,ink=0;
-  const pt=e=>{const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
-  // While signing, the dialog must not scroll: otherwise Android takes the gesture as a scroll and cancels the stroke.
-  const modal=$('#modal'),lock=on=>modal.style.overflow=on?'hidden':'';
-  const start=p=>{drawing=true;last=p;lock(true);g.beginPath();g.arc(p[0],p[1],1.2,0,7);g.fill();ink++};
-  const move=p=>{if(!drawing)return;g.beginPath();g.moveTo(last[0],last[1]);g.lineTo(p[0],p[1]);g.stroke();last=p;ink++};
-  const end=()=>{drawing=false;lock(false)};
-  const tp=e=>{const t=e.touches[0]||e.changedTouches[0],r=cv.getBoundingClientRect();return[t.clientX-r.left,t.clientY-r.top]};
-  cv.addEventListener('touchstart',e=>{e.preventDefault();start(tp(e))},{passive:false});
-  cv.addEventListener('touchmove',e=>{e.preventDefault();move(tp(e))},{passive:false});
-  cv.addEventListener('touchend',e=>{e.preventDefault();end()},{passive:false});
-  cv.addEventListener('touchcancel',end);
-  cv.onpointerdown=e=>{if(e.pointerType==='touch')return;e.preventDefault();cv.setPointerCapture(e.pointerId);start(pt(e))};
-  cv.onpointermove=e=>{if(e.pointerType!=='touch')move(pt(e))};
-  cv.onpointerup=cv.onpointercancel=e=>{if(e.pointerType!=='touch')end()};
-  return{clear(){g.clearRect(0,0,cv.width,cv.height);ink=0},empty:()=>ink<3,
-    png(){const o=document.createElement('canvas');o.width=500;o.height=Math.round(500*cv.height/cv.width);const og=o.getContext('2d');og.fillStyle='#fff';og.fillRect(0,0,o.width,o.height);og.drawImage(cv,0,0,o.width,o.height);return o.toDataURL('image/png')}};
 }
 
 // ---- Bike tab (rider screen): assignment ----
@@ -3291,7 +3262,7 @@ function vInvoices(){
     ${os.length?`<div class="ohead"><span>Date</span><span>Rider</span><span>Class</span><span>Session · reason</span><span>Parts</span><span>Total</span><span>Status</span></div>${os.map(row).join('')}`
       :'<p class="empty">No orders here yet.<br>Orders are made from <b>Spare parts</b>: choose the rider and the broken parts.</p>'}
     <div class="acts"><button class="btn" id="sendAll" style="flex:none">Send workbook ${esc(C.cls)} (Excel)</button></div>
-    <p class="note">Tap an order to see its parts and photos, change it, or mark parts delivered (each part keeps who and when). The workbook (Excel) has every rider of ${esc(C.cls)} with all orders, signatures and photos.</p></div>`;
+    <p class="note">Tap an order to see its parts and photos, change it, or mark parts delivered (each part keeps who and when). The workbook (Excel) has every rider of ${esc(C.cls)} with all orders and photos.</p></div>`;
   $$('#main [data-c]').forEach(b=>b.onclick=()=>{OF.c=b.dataset.c;vInvoices()});
   $$('#main [data-s]').forEach(b=>b.onclick=()=>{OF.s=b.dataset.s;vInvoices()});
   $$('#main [data-oid]').forEach(b=>b.onclick=()=>openOrder(b.dataset.oid));
@@ -3315,7 +3286,7 @@ function setDelivered(id,idx,on){const d=DOCS.get(id);if(!d)return;const b=d.dat
   ls.forEach(l=>{l.dl=on?{ts:now(),by:ME.name||''}:null});saveBatch(b);
   addLog(b.n,'obs',`${on?'Delivered':'Not delivered'}: ${ls.map(l=>l.qty+' × '+l.d).join(', ')} (order of ${fmtTS(b.created)})`,d.champ);
   if(stOf(b)==='done'&&on)toast('All parts delivered: order completed')}
-// One order: parts with their photos and delivered status, who placed it (signature), changes; Edit / All delivered.
+// One order: parts with their photos and delivered status, who placed it and when, changes; Edit / All delivered.
 function openOrder(id){
   const d=DOCS.get(id);if(!d)return;const b=d.data,c=CHAMPS[d.champ],r=riderIn(d.champ,b.n),bk=c.BIKES.find(x=>x.id==b.bike),t=lineTot(b.lines),st=stOf(b),ld=lastDelivery(b);
   const others=photosOf(b.id).filter(p=>!b.lines.some(l=>l.key===p.zone));
@@ -3329,7 +3300,7 @@ function openOrder(id){
     <div class="odet">${partRows(b)}
       ${others.length?`<div class="ol"><span>Other crash photos</span></div><div class="thumbs">${thumbsHTML(others,false)}</div>`:''}
       <div class="ol" style="border-top:2px solid var(--navy);margin-top:6px"><span>Total · ${t.count} part${t.count>1?'s':''}</span><span>${eur(t.t)}${t.na?` <span class="na">${t.na} to confirm</span>`:''}</span></div></div>
-    ${b.signed?`<div class="sub" style="margin-top:8px">Crew chief signature</div><img class="sig" src="${b.signed.png}" alt="Signature of ${esc(b.signed.name)}">`:''}
+    ${b.signed?.png?`<div class="sub" style="margin-top:8px">Crew chief signature</div><img class="sig" src="${b.signed.png}" alt="Signature of ${esc(b.signed.name)}">`:''}
     <div class="acts" style="padding:14px 0 0">
       <button class="btn alt" id="oEdit">Edit order</button>
       ${!b.signed?'<button class="btn go" id="oOpen">Open to place it</button>':canDeliver()&&st!=='done'?'<button class="btn go" id="oAll">All delivered</button>':''}
@@ -3365,8 +3336,8 @@ async function buildDeliveries(){
   const sumWs=wb.addWorksheet('Summary',{views:[{showGridLines:false}]});
   sumWs.columns=[{width:7},{width:28},{width:22},{width:10},{width:12},{width:12},{width:16},{width:16}];
   sumWs.mergeCells('A1:H1');sumWs.getCell('A1').value=`JiR · ${EVENT.name} · ${C.cls} (${C.name}) — MATERIAL DELIVERED (cumulative)`;sumWs.getCell('A1').font={bold:true,size:14,color:{argb:NAVYX}};
-  sumWs.getCell('A2').value=`Generated ${fmtTS(now())}${ME.name?' · '+ME.name:''}. Each rider has a sheet with all deliveries, team signatures and photos.${C.provisional?' Prices still to be confirmed.':''}`;sumWs.getCell('A2').font={italic:true,color:{argb:'FF5D6680'}};
-  hdr(sumWs.getRow(4),['No.','Rider','CONU','Bike','Frame','Deliveries','Signed','TOTAL']);
+  sumWs.getCell('A2').value=`Generated ${fmtTS(now())}${ME.name?' · '+ME.name:''}. Each rider has a sheet with all orders and photos.${C.provisional?' Prices still to be confirmed.':''}`;sumWs.getCell('A2').font={italic:true,color:{argb:'FF5D6680'}};
+  hdr(sumWs.getRow(4),['No.','Rider','CONU','Bike','Frame','Orders','Placed','TOTAL']);
   let sr=5;const firstSr=sr;
   for(const r of RIDERS){
     const bs=batchesOf(r.n).filter(b=>b.lines.length),bk=bikeOf(r.n);
@@ -3383,14 +3354,14 @@ async function buildDeliveries(){
     tr.getCell(6).value=row>first?{formula:`SUM(F${first}:F${row-1})`,result:lineTot(bs.flatMap(b=>b.lines)).t}:0;tr.getCell(6).numFmt=EURF;
     tr.eachCell(c=>{c.font={bold:true};c.border={top:{style:'medium',color:{argb:NAVYX}}}});
     const totalRef=`'${r.n}'!F${row}`;row+=2;
-    if(bs.length){ws.getCell(`A${row}`).value='DELIVERIES & TEAM SIGNATURES';ws.getCell(`A${row}`).font={bold:true,color:{argb:NAVYX}};row++;
+    if(bs.length){ws.getCell(`A${row}`).value='ORDERS';ws.getCell(`A${row}`).font={bold:true,color:{argb:NAVYX}};row++;
       for(const b of bs){const t=lineTot(b.lines);
         ws.getCell(`A${row}`).value=[fmtTS(b.created),b.session,KINDS[b.kind]].filter(Boolean).join(' · ');ws.getCell(`A${row}`).font={bold:true};
         ws.getCell(`C${row}`).value=`${b.bike!=null?bikeTxt(bikeBy(b.bike)):''}${b.notes?' — '+b.notes:''}`;
         ws.getCell(`F${row}`).value=t.t;ws.getCell(`F${row}`).numFmt=EURF;
         if(b.signed){const ld=lastDelivery(b);ws.getCell(`G${row}`).value=`Placed by ${b.signed.name} · ${fmtTS(b.signed.ts)} · ${ST[stOf(b)][0]}${stOf(b)==='done'&&ld?` (${fmtTS(ld.ts)} ${ld.by})`:''}`;row++;
-          ws.getRow(row).height=52;const id=wb.addImage({base64:b.signed.png.split(',')[1],extension:'png'});ws.addImage(id,{tl:{col:2,row:row-1},ext:{width:210,height:64}});row++}
-        else{ws.getCell(`G${row}`).value='PENDING SIGNATURE';ws.getCell(`G${row}`).font={bold:true,color:{argb:'FFD62839'}};row++}
+          if(b.signed.png){ws.getRow(row).height=52;const id=wb.addImage({base64:b.signed.png.split(',')[1],extension:'png'});ws.addImage(id,{tl:{col:2,row:row-1},ext:{width:210,height:64}});row++}}
+        else{ws.getCell(`G${row}`).value='NOT PLACED';ws.getCell(`G${row}`).font={bold:true,color:{argb:'FFD62839'}};row++}
         row++}}
     const ps=bs.flatMap(b=>photosOf(b.id));
     if(ps.length){ws.getCell(`A${row}`).value=`CRASH PHOTOS (${ps.length})`;ws.getCell(`A${row}`).font={bold:true,color:{argb:NAVYX}};row++;
@@ -3423,7 +3394,7 @@ async function buildStock(){
   t.eachCell(c=>{c.font={bold:true};c.border={top:{style:'medium',color:{argb:NAVYX}}}});
   return wb}
 async function exportDeliveries(){
-  const u=RIDERS.filter(r=>unsigned(r.n));if(u.length&&!confirm(`${u.length} rider(s) have deliveries not signed yet (they go in the Excel as PENDING SIGNATURE).\n\nContinue?`))return;
+  const u=RIDERS.filter(r=>unsigned(r.n));if(u.length&&!confirm(`${u.length} rider(s) have orders not placed yet (they go in the Excel as NOT PLACED).\n\nContinue?`))return;
   const ok=await saveXlsx(buildDeliveries,`ICG_${C.cls}_Deliveries`);
   if(ok)RIDERS.forEach(r=>batchesOf(r.n).forEach(b=>{if(b.signed&&b.lines.length&&!b.sent){b.sent=now();saveBatch(b)}}));render()}
 const exportStock=()=>saveXlsx(buildStock,`ICG_${C.cls}_Inventory`);
