@@ -202,7 +202,9 @@ main{flex:1;min-height:0;overflow:auto}
 .th{position:relative;flex:none}
 .th img{width:64px;height:64px;object-fit:cover;border-radius:8px;display:block;cursor:zoom-in;background:var(--track)}
 .th.wait img{opacity:.55}
-.th .up{position:absolute;left:4px;bottom:4px;width:9px;height:9px;border-radius:50%;background:var(--orange);box-shadow:0 0 0 2px #fff}
+.th .up{position:absolute;left:4px;top:4px;width:9px;height:9px;border-radius:50%;background:var(--orange);box-shadow:0 0 0 2px #fff}
+.th .cap{display:block;width:0;min-width:100%;margin-top:3px;font-size:10.5px;line-height:1.25;color:var(--muted);text-align:center;overflow:hidden}
+.th .cap b{display:block;color:var(--navy);font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .th button{position:absolute;top:-6px;right:-6px;width:24px;height:24px;border-radius:50%;background:var(--red);color:#fff;font-weight:900;line-height:1}
 .mobbar{display:none}
 .ln .cam{justify-self:end;align-self:center;padding:7px 11px;border-radius:8px;background:#E5F5EA;color:var(--ok);font-weight:800;font-size:13px;white-space:nowrap}
@@ -307,7 +309,8 @@ main{flex:1;min-height:0;overflow:auto}
 .who-list button small{display:block;font-weight:600;font-size:12px;opacity:.75;margin-top:2px}
 .zoom{position:fixed;inset:0;background:rgba(14,30,70,.92);display:none;align-items:center;justify-content:center;z-index:20;overflow:auto}
 .zoom.on{display:flex}
-.zoom img{width:auto;max-width:96vw;max-height:96vh;background:#fff}
+.zoom img{width:auto;max-width:96vw;max-height:86vh;background:#fff}
+.zcap{position:fixed;left:12px;right:12px;bottom:14px;margin:0 auto;width:fit-content;background:rgba(0,0,0,.72);color:#fff;padding:8px 14px;border-radius:8px;font-size:14px;font-weight:700;text-align:center}
 .toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--navy);color:#fff;padding:12px 18px;border-radius:10px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none;z-index:30;max-width:90vw}
 .toast.on{opacity:1}
 
@@ -366,7 +369,7 @@ main{flex:1;min-height:0;overflow:auto}
   <main id="main"></main>
 </div>
 <div class="modal" id="modal"><div class="mbox" id="mbox"></div></div>
-<div class="zoom" id="zoom"><img id="zoomImg" alt=""></div>
+<div class="zoom" id="zoom"><img id="zoomImg" alt=""><div class="zcap" id="zoomCap"></div></div>
 <div class="toast" id="toast"></div>
 <input type="file" id="phCam" accept="image/*" capture="environment" hidden>
 <input type="file" id="phGal" accept="image/*" multiple hidden>
@@ -2898,13 +2901,16 @@ let urls=[];const objURL=b=>{const u=URL.createObjectURL(b);urls.push(u);return 
 function freeURLs(){urls.forEach(u=>URL.revokeObjectURL(u));urls=[]}
 const BLANK='data:image/gif;base64,R0lGODlhAQABAAAAACw=';
 const waiting=p=>!!CFG.url&&!p.up;
-function thumbsHTML(ps,del){return ps.map((p,i)=>`<div class="th ${waiting(p)?'wait':''}"><img data-pid="${p.id}" src="${p.blob?objURL(p.blob):BLANK}" alt="Photo ${i+1}">${waiting(p)?'<span class="up" title="Not uploaded yet"></span>':''}${del?`<button data-del="${p.id}" aria-label="Delete photo ${i+1}">×</button>`:''}</div>`).join('')}
+// Who took each photo and when: first name + date/time under the thumbnail, full name in the zoom and the Excel.
+const photoBy=p=>`${p.by||'Unknown'} · ${fmtTS(p.ts)}`;
+const photoWhen=ts=>{const d=new Date(ts),z=n=>String(n).padStart(2,'0');return `${z(d.getDate())}/${z(d.getMonth()+1)} ${z(d.getHours())}:${z(d.getMinutes())}`};
+function thumbsHTML(ps,del){return ps.map((p,i)=>`<div class="th ${waiting(p)?'wait':''}" title="${esc('Photo by '+photoBy(p))}"><img data-pid="${p.id}" src="${p.blob?objURL(p.blob):BLANK}" alt="Photo ${i+1}">${waiting(p)?'<span class="up" title="Not uploaded yet"></span>':''}${del?`<button data-del="${p.id}" aria-label="Delete photo ${i+1}">×</button>`:''}<span class="cap"><b>${esc((p.by||'—').split(' ')[0])}</b>${photoWhen(p.ts)}</span></div>`).join('')}
 // Photos taken on other devices are downloaded when shown.
 function wireThumbs(box,after){
-  box.querySelectorAll('img[data-pid]').forEach(i=>{const p=PHOTOS.get(i.dataset.pid);i.onclick=()=>i.src!==BLANK&&zoomImg(i.src);
+  box.querySelectorAll('img[data-pid]').forEach(i=>{const p=PHOTOS.get(i.dataset.pid);i.onclick=()=>i.src!==BLANK&&zoomImg(i.src,p);
     if(p&&!p.blob)photoBlob(p).then(b=>{if(b&&i.isConnected)i.src=objURL(b)})});
   box.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{if(!confirm('Delete this photo?'))return;await delPhoto(b.dataset.del);after&&after()})}
-function zoomImg(src){$('#zoomImg').src=src;$('#zoom').classList.add('on')}
+function zoomImg(src,p){$('#zoomImg').src=src;const c=$('#zoomCap');c.textContent=p?'Photo by '+photoBy(p):'';c.style.display=p?'':'none';$('#zoom').classList.add('on')}
 $('#zoom').onclick=()=>$('#zoom').classList.remove('on');
 
 // ================= dialogs =================
@@ -3376,7 +3382,7 @@ async function buildDeliveries(){
 async function photoRows(wb,ws,ps,row,name){
   const ok=[];for(const p of ps){const b=await photoBlob(p);if(b)ok.push([p,b])}
   for(let i=0;i<ok.length;i++){const [p,blob]=ok[i],[w,hh]=await imgSize(blob),W=320,H=Math.round(W*hh/w),col=i%2?2:0;
-    if(i%2===0){ws.getRow(row).height=H*0.75+4;ws.getCell(`A${row+1}`).value=name(i,p);if(ok[i+1])ws.getCell(`C${row+1}`).value=name(i+1,ok[i+1][0])}
+    if(i%2===0){ws.getRow(row).height=H*0.75+4;ws.getCell(`A${row+1}`).value=`${name(i,p)} · ${photoBy(p)}`;if(ok[i+1])ws.getCell(`C${row+1}`).value=`${name(i+1,ok[i+1][0])} · ${photoBy(ok[i+1][0])}`}
     const id=wb.addImage({base64:await b64of(blob),extension:'jpeg'});ws.addImage(id,{tl:{col:col===0?0:2.05,row:row-1},ext:{width:W,height:H}});
     if(i%2===1||i===ok.length-1)row+=2}
   return row}
