@@ -2753,9 +2753,8 @@ const ROLE={'Marco Alberti':'Parts Manager'};
 const ACCOUNTS={'58cb6322-f2d6-4abb-a54c-e936fbbfbcc0':'Sergio Barat Vizcaí'};
 const TEAM=[...new Set([...Object.values(ACCOUNTS),...CREW])];
 let ACC=null; // name fixed by the signed-in personal account; null = shared crewchief user
-// Who ticks the parts as delivered (when he hands them over).
-const DELIVERY_BY=['Marco Alberti'];
-const canDeliver=()=>DELIVERY_BY.includes(ME.name);
+// Anyone who has chosen who they are can tick parts delivered (user request 3 Dec); the part keeps who and when.
+const canDeliver=()=>TEAM.includes(ME.name);
 // Sign-in with a user name: "crewchief" = the Supabase user crewchief@jir-icg.app (a full email also works).
 const LOGIN_DOMAIN='jir-icg.app';
 
@@ -3246,7 +3245,7 @@ function refreshStockHead(){const all=stockAll(),k=$$('.ivh .k b');if(k.length<3
 // ---- Orders: history of every order (newest first), both championships; tap one to see, edit or mark it completed ----
 // Status: open (parts chosen, not placed) → placed (crew chief signed) → completed (done: {ts, by}, parts handed over).
 const allOrders=()=>[...DOCS.values()].filter(d=>d.kind==='batch'&&!d.del&&CHAMPS[d.champ]&&d.data.lines.length).map(d=>({b:d.data,champ:d.champ}));
-// Each part line has dl = {ts, by} once Marco Alberti marks it delivered; an order is Completed when all its parts are delivered.
+// Each part line has dl = {ts, by} once someone marks it delivered; an order is Completed when all its parts are delivered.
 const nDelivered=b=>b.lines.filter(l=>l.dl).length;
 const stOf=b=>!b.signed?'open':nDelivered(b)===b.lines.length?'done':nDelivered(b)?'part':'placed';
 const ST={open:['Not placed','uns'],placed:['Placed','open'],part:['Partly delivered','open'],done:['Completed','sent']};
@@ -3272,14 +3271,14 @@ function vInvoices(){
     ${os.length?`<div class="ohead"><span>Date</span><span>Rider</span><span>Class</span><span>Session · reason</span><span>Parts</span><span>Total</span><span>Status</span></div>${os.map(row).join('')}`
       :'<p class="empty">No orders here yet.<br>Orders are made from <b>Spare parts</b>: choose the rider and the broken parts.</p>'}
     <div class="acts"><button class="btn" id="sendAll" style="flex:none">Send workbook ${esc(C.cls)} (Excel)</button></div>
-    <p class="note">Tap an order to see its parts and photos, change it, or see which parts are delivered (Marco Alberti marks them). The workbook (Excel) has every rider of ${esc(C.cls)} with all orders, signatures and photos.</p></div>`;
+    <p class="note">Tap an order to see its parts and photos, change it, or mark parts delivered (each part keeps who and when). The workbook (Excel) has every rider of ${esc(C.cls)} with all orders, signatures and photos.</p></div>`;
   $$('#main [data-c]').forEach(b=>b.onclick=()=>{OF.c=b.dataset.c;vInvoices()});
   $$('#main [data-s]').forEach(b=>b.onclick=()=>{OF.s=b.dataset.s;vInvoices()});
   $$('#main [data-oid]').forEach(b=>b.onclick=()=>openOrder(b.dataset.oid));
   $('#sendAll').onclick=()=>exportDeliveries();
 }
 // Parts of an order, each with its photo(s) beside it (tap to enlarge).
-// Placed orders also show Delivered / Not delivered per part; only DELIVERY_BY can tick it (button), everyone else sees it.
+// Placed orders also show Delivered / Not delivered per part; anyone with a name chosen can tick it (button) and it keeps who and when.
 const partRows=b=>b.lines.map((l,i)=>{const lp=linePhotos(b,l),dv=b.signed?(canDeliver()
     ?`<button class="dlv ${l.dl?'on':''}" data-dl="${i}">${l.dl?'✓ Delivered':'Not delivered'}</button>`
     :`<span class="dlv ro ${l.dl?'on':''}">${l.dl?'✓ Delivered':'Not delivered'}</span>`)+(l.dl?`<small class="dlw">Delivered by <b>${esc(l.dl.by)}</b> · ${esc(fmtTS(l.dl.ts))}</small>`:''):'';
@@ -3287,8 +3286,9 @@ const partRows=b=>b.lines.map((l,i)=>{const lp=linePhotos(b,l),dv=b.signed?(canD
   <div class="opn"><b>${l.qty} × ${esc(l.d)}</b><span class="sub">${esc([l.s,l.c].filter(Boolean).join(' · '))}</span></div>
   <div class="opp">${l.p==null?'<span class="na">to confirm</span>':eur(l.p*l.qty)}${dv?`<div class="dlc">${dv}</div>`:''}</div></div>`}).join('');
 // Marco Alberti ticks / unticks one part (or all) of an order as delivered.
-function setDelivered(id,idx,on){const d=DOCS.get(id);if(!d)return;const b=d.data,ls=idx==null?b.lines:[b.lines[idx]];
-  ls.forEach(l=>{l.dl=on?(l.dl||{ts:now(),by:ME.name||''}):null});saveBatch(b);
+// Only the lines that change are touched and logged: a part already delivered keeps who and when.
+function setDelivered(id,idx,on){const d=DOCS.get(id);if(!d)return;const b=d.data,ls=(idx==null?b.lines:[b.lines[idx]]).filter(l=>on?!l.dl:!!l.dl);if(!ls.length)return;
+  ls.forEach(l=>{l.dl=on?{ts:now(),by:ME.name||''}:null});saveBatch(b);
   addLog(b.n,'obs',`${on?'Delivered':'Not delivered'}: ${ls.map(l=>l.qty+' × '+l.d).join(', ')} (order of ${fmtTS(b.created)})`,d.champ);
   if(stOf(b)==='done'&&on)toast('All parts delivered: order completed')}
 // One order: parts with their photos and delivered status, who placed it (signature), changes; Edit / All delivered.
@@ -3300,7 +3300,7 @@ function openOrder(id){
     <p style="margin:0 0 10px"><span class="pill ${ST[st][1]}">${ST[st][0]}${st==='part'?` ${nDelivered(b)}/${b.lines.length}`:''}</span>
       ${b.signed?` <span class="sub">Placed by <b>${esc(b.signed.name)}</b> · ${esc(fmtTS(b.signed.ts))}${b.signed.by&&b.signed.by!==b.signed.name?' · on the app: '+esc(b.signed.by):''}</span>`:''}
       ${st==='done'&&ld?`<br><span class="sub">All parts delivered · last by <b>${esc(ld.by)}</b> · ${esc(fmtTS(ld.ts))}</span>`:''}
-      ${b.signed&&!canDeliver()&&st!=='done'?`<br><span class="sub">Parts are marked delivered by ${esc(DELIVERY_BY.map(n=>ROLE[n]?`${n} (${ROLE[n]})`:n).join(', '))}.</span>`:''}
+      ${b.signed&&!canDeliver()&&st!=='done'?`<br><span class="sub">Choose who you are (top right) to mark parts delivered.</span>`:''}
       ${b.edits?.length?`<br><span class="sub">Changed ${b.edits.length} time${b.edits.length>1?'s':''}: ${b.edits.map(e=>esc(fmtTS(e.ts))+' '+esc(e.by||'')).join(', ')}</span>`:''}</p>
     <div class="odet">${partRows(b)}
       ${others.length?`<div class="ol"><span>Other crash photos</span></div><div class="thumbs">${thumbsHTML(others,false)}</div>`:''}
