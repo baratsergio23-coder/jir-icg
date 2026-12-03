@@ -169,7 +169,9 @@ main{flex:1;min-height:0;overflow:auto}
 .dlw{display:block;font-size:11.5px;color:var(--muted);font-weight:500;margin-top:3px;white-space:normal}
 .opart .opn b{overflow-wrap:anywhere}
 @media (max-width:560px){.opart{grid-template-columns:auto minmax(0,1fr);row-gap:6px}.opart .opp{grid-column:2;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.opart .dlc{margin-top:0}}
-.nophoto{display:flex;width:76px;height:76px;border:2px dashed var(--red);border-radius:8px;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--red);text-align:center}
+.nophoto{display:flex;flex-direction:column;gap:3px;flex:none;width:76px;height:76px;border:2px dashed var(--red);border-radius:8px;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--red);text-align:center;background:#FFF5F6;align-self:flex-start}
+.nophoto b{font-size:12.5px;font-weight:900}
+.addph{flex:none;width:40px;height:76px;border:2px dashed var(--line);border-radius:8px;background:#fff;color:var(--navy);font-size:22px;font-weight:800;align-self:flex-start}
 .ok{color:var(--ok);font-weight:800}
 .dh{padding:10px 16px 0;font-weight:800;color:var(--navy);font-size:14px}
 .meta{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:8px 16px;border-bottom:1px solid var(--line)}
@@ -2856,7 +2858,7 @@ async function addPhotos(src,rec,after){
   const files=await pickPhotos(src);if(!files.length)return;
   const blobs=(await Promise.all(files.map(f=>toJpeg(f)))).filter(Boolean);
   if(!blobs.length)return toast('Unsupported image format');
-  for(const blob of blobs){const p={id:uid('p'),champ:CH,ref:rec.ref,zone:rec.zone||'',n:rec.n??null,blob,path:'',ts:now(),by:ME.name||'',del:false,up:false};
+  for(const blob of blobs){const p={id:uid('p'),champ:rec.champ||CH,ref:rec.ref,zone:rec.zone||'',n:rec.n??null,blob,path:'',ts:now(),by:ME.name||'',del:false,up:false};
     PHOTOS.set(p.id,p);await tx('photos','readwrite',s=>{s.put(p)});POUT.add(p.id)}
   saveOut();schedulePush();toast(blobs.length>1?blobs.length+' photos added':'Photo added');after&&after();
 }
@@ -2871,7 +2873,7 @@ const useQR=()=>!!SB&&!!WEB&&matchMedia('(pointer:fine)').matches;
 async function shoot(rec,after){if(useQR())return qrDialog(rec,after);const src=await chooseSource();if(src)addPhotos(src,rec,after)}
 let QRW=null;
 function qrDialog(rec,after){
-  const zone=rec.zone||'',url=WEB+'#cap='+[CH,rec.ref,zone,rec.n??''].map(encodeURIComponent).join('/');
+  const zone=rec.zone||'',url=WEB+'#cap='+[rec.champ||CH,rec.ref,zone,rec.n??''].map(encodeURIComponent).join('/');
   const qr=qrcode(0,'M');qr.addData(url);qr.make();
   QRW={ref:rec.ref,zone,before:photosOf(rec.ref).filter(p=>p.zone===zone).length};
   openModal(`<h2>Take the photo with your phone</h2><div class="mh"><b>${esc(rec.label||'Crash photos')}</b><br>Scan this code with the phone camera, take the photos and they appear here.</div>
@@ -3045,7 +3047,7 @@ function invPane(){
   const sel=(id,opts,v)=>`<select id="${id}">${opts.map(([k,l])=>`<option value="${esc(k)}" ${k===v?'selected':''}>${esc(l)}</option>`).join('')}</select>`;
   const dd=d||{session:'',kind:'crash',notes:'',lines:[]};const t=lineTot(dd.lines),miss=missingPhotos(d).length,editing=d&&d.edits?.length;
   P.innerHTML=`${placed.length?`<div class="done"><div class="dh" style="padding:0 0 2px">Orders placed <span class="sub" style="font-weight:500">· tap one to see its parts and photos</span></div>${placed.map(b=>{const t=lineTot(b.lines),pc=photosOf(b.id).length,op=OPENO.has(b.id);return `<div class="dl1" data-open="${b.id}" style="cursor:pointer"><span class="ok">${op?'▾':'✓'}</span><b>${esc(fmtTS(b.created))}</b>
-      <span>${esc([b.session,KINDS[b.kind]].filter(Boolean).join(' · '))}</span><span class="sub">${t.count} part${t.count>1?'s':''} · ${pc} photo${pc===1?'':'s'} · ${esc(b.signed.name)}${b.signed.by&&b.signed.by!==b.signed.name?' · by '+esc(b.signed.by):''}${b.edits?.length?' · edited':''}</span>${stOf(b)!=='placed'?`<span class="pill ${ST[stOf(b)][1]}">${ST[stOf(b)][0]}</span>`:''}<span class="r">${eur(t.t)}</span><button class="back" data-edit="${b.id}" style="padding:0 0 0 6px">Edit</button></div>
+      <span>${esc([b.session,KINDS[b.kind]].filter(Boolean).join(' · '))}</span><span class="sub">${t.count} part${t.count>1?'s':''} · ${pc} photo${pc===1?'':'s'}${missingPhotos(b).length?` · <span class="na">${missingPhotos(b).length} without photo</span>`:''} · ${esc(b.signed.name)}${b.signed.by&&b.signed.by!==b.signed.name?' · by '+esc(b.signed.by):''}${b.edits?.length?' · edited':''}</span>${stOf(b)!=='placed'?`<span class="pill ${ST[stOf(b)][1]}">${ST[stOf(b)][0]}</span>`:''}<span class="r">${eur(t.t)}</span><button class="back" data-edit="${b.id}" style="padding:0 0 0 6px">Edit</button></div>
       ${op?`<div class="odet" data-ob="${b.id}">${partRows(b)}
         ${(()=>{const g=photosOf(b.id).filter(p=>!b.lines.some(l=>l.key===p.zone));return g.length?`<div class="ol"><span>Other crash photos</span></div><div class="thumbs">${thumbsHTML(g,false)}</div>`:''})()}
         ${b.notes?`<div class="sub">Notes: ${esc(b.notes)}</div>`:''}</div>`:''}`}).join('')}</div>`:''}
@@ -3061,7 +3063,7 @@ function invPane(){
       :'<p class="empty">No parts yet.<br>Tap a broken part in the list to add it.</p>'}</div>
     <div class="pics"><div class="pics-h"><b>Other crash photos</b><button id="addPh">Add photo</button></div><div class="thumbs" id="thumbs"></div></div>
     <div class="tot"><div>This order<small>Rider total (all orders): ${eur(all.t)}</small>${t.na?`<small class="na">${t.na} part(s) with price to confirm</small>`:''}</div><div class="v">${eur(t.t)}</div></div>
-    ${miss?`<p class="na" style="padding:0 16px;margin:0 0 8px;font-size:13px">${miss} broken part${miss>1?'s':''} without photo. Every broken part must be photographed before placing the order.</p>`:''}
+    ${miss?`<p class="na" style="padding:0 16px;margin:0 0 8px;font-size:13px">${miss} broken part${miss>1?'s':''} without photo yet. You can place the order and add the photos later.</p>`:''}
     <div class="acts"><button class="btn go" id="sign" ${dd.lines.length?'':'disabled'}>${editing?'Review & place again':'Review & place order'}</button><button class="btn alt" id="sendAll">Send workbook</button></div>`;
   const upd=(k,v)=>{const b=ensureDraft(n);b[k]=v;saveBatch(b)};
   $('#bSess').onchange=e=>upd('session',e.target.value);$('#bKind').onchange=e=>upd('kind',e.target.value);$('#bNotes').onchange=e=>upd('notes',e.target.value);
@@ -3071,6 +3073,7 @@ function invPane(){
   P.querySelectorAll('[data-edit]').forEach(b=>b.onclick=e=>{e.stopPropagation();reopenOrder(n,b.dataset.edit)});
   P.querySelectorAll('[data-open]').forEach(x=>x.onclick=()=>{const id=x.dataset.open;OPENO.has(id)?OPENO.delete(id):OPENO.add(id);invPane()});
   P.querySelectorAll('.odet .thumbs').forEach(x=>wireThumbs(x));
+  P.querySelectorAll('.odet [data-addph]').forEach(x=>x.onclick=e=>{e.stopPropagation();addLinePhoto(x.dataset.addph,()=>{invPane();refreshCount()})});
   P.querySelectorAll('.odet [data-dl]').forEach(x=>x.onclick=e=>{e.stopPropagation();const id=x.closest('.odet').dataset.ob,b=DOCS.get(id)?.data;if(!b)return;
     const i=+x.dataset.dl;setDelivered(id,i,!b.lines[i].dl);invPane()});
   $('#addPh').onclick=()=>{const b=ensureDraft(n);shoot({ref:b.id,n,label:`#${n} · other crash photos`},()=>{drawThumbs();refreshCount()})};
@@ -3097,9 +3100,8 @@ function previewTable(n,b){const t=lineTot(b.lines),r=riderBy(n);
   <tr class="ft"><td colspan="3">${b.lines.length} line(s)${t.na?` · <span class="na">${t.na} to confirm</span>`:''}</td><td class="q">${t.count}</td><td></td><td class="r">${eur(t.t)}</td></tr></table>`}
 function openSign(n){
   const b=workOf(n);if(!b||!b.lines.length)return;const r=riderBy(n),bk=bikeOf(n);
+  // Missing photos do not stop the order (user request 3 Dec): they can be added later from the order.
   const miss=missingPhotos(b);
-  if(miss.length){toast(`Photo needed: ${miss.map(l=>l.d).slice(0,3).join(', ')}${miss.length>3?'…':''}`,3500);
-    const x=$$('#pInv .cam.need')[0];if(x)x.scrollIntoView({block:'center'});return}
   b.bike=bk?.id??b.bike;b.frame=bk?.frame??b.frame;saveBatch(b);
   const opts=(list,v)=>list.map(([k,l])=>`<option value="${esc(k)}" ${k===v?'selected':''}>${esc(l)}</option>`).join('');
   openModal(`<h2>Order — #${n} ${esc(r.name)}</h2>
@@ -3107,6 +3109,7 @@ function openSign(n){
     <div class="meta" style="padding:0 0 12px;border:0"><label>Session *<select id="pvSess">${opts([['','— choose —'],...SESSIONS.map(s=>[s,s])],b.session)}</select></label>
       <label>Reason<select id="pvKind">${opts(Object.entries(KINDS),b.kind)}</select></label></div>
     <div style="overflow-x:auto">${previewTable(n,b)}</div><div class="thumbs" id="pvThumbs"></div>
+    ${miss.length?`<p class="na" style="margin:8px 0 0;font-size:13px">${miss.length} part${miss.length>1?'s':''} without photo: ${esc(miss.map(l=>l.d).join(', '))}. You can place the order now and add the photos later (open the order and tap <b>No photo</b>).</p>`:''}
     <div class="sigwrap"><label>Crew chief (name)<input id="sigName" readonly tabindex="-1" placeholder="Choose who you are first" value="${esc(TEAM.includes(ME.name)?ME.name:'')}"></label>
       <div class="padh"><span>Crew chief signature</span><button class="back" id="sigClr" style="padding:0">Clear</button></div>
       <canvas class="pad" id="pad"></canvas>
@@ -3279,7 +3282,7 @@ function vInvoices(){
       <span class="orid"><b>#${b.n} ${esc(r?.sn||'')}</b><small>${esc(r?r.fn+' · '+r.conu.replace('FIM ',''):'')}</small></span>
       <span class="ocls">${esc(CHAMPS[champ].cls)}</span>
       <span class="oses"><b>${esc(b.session||'—')}</b><small>${esc(KINDS[b.kind]||'')}</small></span>
-      <span class="ocnt">${t.count} part${t.count>1?'s':''} · ${pc} photo${pc===1?'':'s'}</span>
+      <span class="ocnt">${t.count} part${t.count>1?'s':''} · ${pc} photo${pc===1?'':'s'}${missingPhotos(b).length?`<small class="na">${missingPhotos(b).length} without photo</small>`:''}</span>
       <span class="otot">${t.na&&!t.t?'<span class="na">to confirm</span>':eur(t.t)}</span>
       <span class="ost"><span class="pill ${sc}">${sl}${stOf(b)==='part'?` ${nDelivered(b)}/${b.lines.length}`:''}</span>${ld?`<small class="odl">Delivered by ${esc(ld.by)}<br>${esc(fmtTS(ld.ts))}</small>`:''}</span></button>`};
   $('#main').innerHTML=`<div class="sum ord">
@@ -3299,10 +3302,14 @@ function vInvoices(){
 const partRows=b=>b.lines.map((l,i)=>{const lp=linePhotos(b,l),dv=b.signed?(canDeliver()
     ?`<button class="dlv ${l.dl?'on':''}" data-dl="${i}">${l.dl?'✓ Delivered':'Not delivered'}</button>`
     :`<span class="dlv ro ${l.dl?'on':''}">${l.dl?'✓ Delivered':'Not delivered'}</span>`)+(l.dl?`<small class="dlw">Delivered by <b>${esc(l.dl.by)}</b> · ${esc(fmtTS(l.dl.ts))}</small>`:''):'';
-  return `<div class="opart"><div class="thumbs">${thumbsHTML(lp,false)||'<span class="nophoto">No photo</span>'}</div>
+  return `<div class="opart"><div class="thumbs">${thumbsHTML(lp,false)}<button class="${lp.length?'addph':'nophoto'}" data-addph="${b.id}|${i}" aria-label="Add photo of ${esc(l.d)}">${lp.length?'+':'No photo<b>+ Add</b>'}</button></div>
   <div class="opn"><b>${l.qty} × ${esc(l.d)}</b><span class="sub">${esc([l.s,l.c].filter(Boolean).join(' · '))}</span></div>
   <div class="opp">${l.p==null?'<span class="na">to confirm</span>':eur(l.p*l.qty)}${dv?`<div class="dlc">${dv}</div>`:''}</div></div>`}).join('');
 // Marco Alberti ticks / unticks one part (or all) of an order as delivered.
+// Photos can be added to a part of an order at any time, also once placed: photos are separate records, the signed order does not change.
+async function addLinePhoto(key,after){const [id,i]=key.split('|'),d=DOCS.get(id),l=d?.data.lines[+i];if(!l)return;
+  const rec={ref:id,zone:l.key,n:d.data.n,champ:d.champ,label:`#${d.data.n} · ${l.d}`};
+  if(useQR())return qrDialog(rec,after);const src=await chooseSource();if(src)addPhotos(src,rec,after);else after()}
 // Only the lines that change are touched and logged: a part already delivered keeps who and when.
 function setDelivered(id,idx,on){const d=DOCS.get(id);if(!d)return;const b=d.data,ls=(idx==null?b.lines:[b.lines[idx]]).filter(l=>on?!l.dl:!!l.dl);if(!ls.length)return;
   ls.forEach(l=>{l.dl=on?{ts:now(),by:ME.name||''}:null});saveBatch(b);
@@ -3333,6 +3340,7 @@ function openOrder(id){
   $('#oEdit').onclick=()=>{if(b.signed){toRider();reopenOrder(b.n,id)}else{EDIT[b.n]=id;toRider();panes()}};
   const oo=$('#oOpen');if(oo)oo.onclick=()=>{EDIT[b.n]=id;toRider();panes()};
   $$('#mbox [data-dl]').forEach(x=>x.onclick=()=>{const i=+x.dataset.dl;setDelivered(id,i,!b.lines[i].dl);openOrder(id)});
+  $$('#mbox [data-addph]').forEach(x=>x.onclick=()=>addLinePhoto(x.dataset.addph,()=>{openOrder(id);refreshCount()}));
   const oa=$('#oAll');if(oa)oa.onclick=()=>{if(!confirm(`Mark all ${b.lines.length} part(s) of #${b.n} as delivered?`))return;setDelivered(id,null,true);openOrder(id)};
 }
 
