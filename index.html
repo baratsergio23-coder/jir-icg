@@ -3542,8 +3542,8 @@ async function syncInit(){
 
 // ================= start =================
 // Data generation: raising it wipes the local copy on every device the first time it opens this version (done together with
-// emptying the server tables), before anything is sent. Login and the user's name are kept. Gen 2 = reset of 2 Dec 2026 (test data).
-const DATA_GEN=2;
+// emptying the server tables), before anything is sent. Login and the user's name are kept. Gen 2 = reset of 2 Dec 2026, gen 3 = reset of 3 Dec 2026 before the crew chiefs test it (test data).
+const DATA_GEN=3;
 async function wipeLocal(){await tx('docs','readwrite',s=>{s.clear()});await tx('photos','readwrite',s=>{s.clear()});
   OUT.clear();POUT.clear();saveOut();['icg.pulled','icg.pulledp'].forEach(k=>localStorage.removeItem(k))}
 (async()=>{
