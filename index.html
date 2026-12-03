@@ -3261,12 +3261,13 @@ function vInvoices(){
       <div class="seg">${chip('s','all','All',byS('all'))}${chip('s','open','Not placed',byS('open'))}${chip('s','placed','Placed',byS('placed'))}${chip('s','part','Partly delivered',byS('part'))}${chip('s','done','Completed',byS('done'))}</div></div>
     ${os.length?`<div class="ohead"><span>Date</span><span>Rider</span><span>Class</span><span>Session · reason</span><span>Parts</span><span>Total</span><span>Status</span></div>${os.map(row).join('')}`
       :'<p class="empty">No orders here yet.<br>Orders are made from <b>Spare parts</b>: choose the rider and the broken parts.</p>'}
-    <div class="acts"><button class="btn" id="sendAll" style="flex:none">Send workbook ${esc(C.cls)} (Excel)</button></div>
+    <div class="acts"><button class="btn" id="sendAll" style="flex:none">Send workbook ${esc(C.cls)} (Excel)</button>${canExport()?'<button class="btn go" id="expCsv" style="flex:none">Export CSV · all orders</button>':''}</div>
     <p class="note">Tap an order to see its parts and photos, change it, or mark parts delivered (each part keeps who and when). The workbook (Excel) has every rider of ${esc(C.cls)} with all orders and photos.</p></div>`;
   $$('#main [data-c]').forEach(b=>b.onclick=()=>{OF.c=b.dataset.c;vInvoices()});
   $$('#main [data-s]').forEach(b=>b.onclick=()=>{OF.s=b.dataset.s;vInvoices()});
   $$('#main [data-oid]').forEach(b=>b.onclick=()=>openOrder(b.dataset.oid));
   $('#sendAll').onclick=()=>exportDeliveries();
+  const ec=$('#expCsv');if(ec)ec.onclick=exportCSV;
 }
 // Parts of an order, each with its photo(s) beside it (tap to enlarge).
 // Placed orders also show Delivered / Not delivered per part; anyone with a name chosen can tick it (button) and it keeps who and when.
@@ -3399,15 +3400,33 @@ async function exportDeliveries(){
   if(ok)RIDERS.forEach(r=>batchesOf(r.n).forEach(b=>{if(b.signed&&b.lines.length&&!b.sent){b.sent=now();saveBatch(b)}}));render()}
 const exportStock=()=>saveXlsx(buildStock,`ICG_${C.cls}_Inventory`);
 // Share (APK and phones) or download (computers). Returns true when the file was sent or saved.
+// Orders CSV for invoicing and backups (user request 3 Dec): one row per part of every order, both championships.
+// Only the owner's personal account sees the button (EXPORT_BY). Standard CSV (comma, dot decimals, dates 2026-12-03 19:07)
+// with a UTF-8 BOM so Excel keeps the accents.
+const EXPORT_BY=['Sergio Barat Vizcaí'];
+const canExport=()=>!!ACC&&EXPORT_BY.includes(ACC);
+function ordersCSV(){
+  const p=x=>String(x).padStart(2,'0'),iso=ts=>{if(!ts)return '';const d=new Date(ts);return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`};
+  const q=v=>{v=v==null?'':String(v);return /[",\r\n]/.test(v)?`"${v.replace(/"/g,'""')}"`:v},num=v=>v==null?'':(Math.round(v*100)/100).toFixed(2);
+  const rows=[['Order ID','Championship','Class','Order created','Status','Placed at','Placed by','Rider no.','Rider','Nationality','CONU','Bike','Chassis','Session','Reason','Notes',
+    'Supplier','Part number','Part','Qty','Unit price EUR (20% discount)','Line total EUR','Price to confirm','Delivered','Delivered by','Delivered at','Photos','Times changed']];
+  allOrders().sort((x,y)=>x.b.created.localeCompare(y.b.created)).forEach(({b,champ})=>{const c=CHAMPS[champ],r=riderIn(champ,b.n),bk=c.BIKES.find(x=>x.id==b.bike);
+    b.lines.forEach(l=>rows.push([b.id,champ,c.cls,iso(b.created),ST[stOf(b)][0],iso(b.signed?.ts),b.signed?.name||'',b.n,r?.name||'',r?.nat||'',r?.conu||'',bk?bikeTxt(bk):'',bk?.chassis||'',
+      b.session||'',KINDS[b.kind]||'',b.notes||'',l.s||'',l.c||'',l.d||'',l.qty,num(l.p),l.p==null?'':num(l.p*l.qty),l.p==null?'yes':'',l.dl?'yes':'no',l.dl?.by||'',iso(l.dl?.ts),linePhotos(b,l).length,b.edits?.length||0]))});
+  return '\ufeff'+rows.map(r=>r.map(q).join(',')).join('\r\n')+'\r\n'}
+async function exportCSV(){if(!canExport())return;if(!allOrders().length)return toast('No orders yet');
+  return saveFile(new File([ordersCSV()],stampName('JiR_ICG_Orders','csv'),{type:'text/csv'}),'CSV')}
 async function saveXlsx(build,base){
   toast('Preparing Excel…',8000);
   let buf;try{buf=await (await build()).xlsx.writeBuffer()}catch(e){console.error(e);toast('Could not create Excel: '+(e.message||e));return false}
-  const d=new Date(),p=x=>String(x).padStart(2,'0'),name=`${base}_${p(d.getDate())}-${p(d.getMonth()+1)}_${p(d.getHours())}${p(d.getMinutes())}.xlsx`;
-  const file=new File([buf],name,{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  return saveFile(new File([buf],stampName(base,'xlsx'),{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),'Excel')}
+const stampName=(base,ext)=>{const d=new Date(),p=x=>String(x).padStart(2,'0');return `${base}_${p(d.getDate())}-${p(d.getMonth()+1)}_${p(d.getHours())}${p(d.getMinutes())}.${ext}`};
+// Tablet (APK): share sheet; phones: share sheet; computers: download.
+async function saveFile(file,what){const name=file.name;
   if(CAP){const Filesystem=plugin('Filesystem'),Share=plugin('Share'),data=await b64of(file);let uri;
     try{await Filesystem.rmdir({path:'share',directory:'CACHE',recursive:true}).catch(()=>{});uri=(await Filesystem.writeFile({path:'share/'+name,data,directory:'CACHE',recursive:true})).uri}
     catch(e){toast('Could not create file: '+(e.message||e));return false}
-    try{await Share.share({title:name,files:[uri],dialogTitle:'Send Excel'});toast('Sent');return true}
+    try{await Share.share({title:name,files:[uri],dialogTitle:'Send '+what});toast('Sent');return true}
     catch(e){toast(/cancel/i.test(e.message||'')?'Not sent':'Could not share: '+(e.message||e));return false}}
   if(navigator.canShare&&navigator.canShare({files:[file]})&&matchMedia('(pointer:coarse)').matches){
     try{await navigator.share({files:[file],title:name});toast('Sent');return true}catch(e){if(e.name==='AbortError'){toast('Not sent');return false}}}
