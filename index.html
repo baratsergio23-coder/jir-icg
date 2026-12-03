@@ -292,6 +292,7 @@ main{flex:1;min-height:0;overflow:auto}
 .sigwrap{margin-top:16px;border-top:1px solid var(--line);padding-top:14px;display:grid;gap:8px}
 .sigwrap label{font-size:13px;color:var(--muted);display:flex;flex-direction:column;gap:4px}
 .sigwrap input{border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:16px}
+.sigwrap input[readonly]{background:var(--track);border-color:transparent;color:var(--navy);font-weight:800;pointer-events:none}
 .pad{width:100%;height:180px;border:2px dashed var(--line);border-radius:10px;background:#FBFCFE;touch-action:none;cursor:crosshair;display:block;overscroll-behavior:contain;user-select:none;-webkit-user-select:none}
 .padh{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--muted)}
 .blist{display:flex;flex-direction:column;gap:6px;max-height:60vh;overflow:auto;margin:10px 0}
@@ -3092,7 +3093,7 @@ function openSign(n){
     <div class="meta" style="padding:0 0 12px;border:0"><label>Session *<select id="pvSess">${opts([['','— choose —'],...SESSIONS.map(s=>[s,s])],b.session)}</select></label>
       <label>Reason<select id="pvKind">${opts(Object.entries(KINDS),b.kind)}</select></label></div>
     <div style="overflow-x:auto">${previewTable(n,b)}</div><div class="thumbs" id="pvThumbs"></div>
-    <div class="sigwrap"><label>Crew chief (name)<input id="sigName" placeholder="Name and surname" value="${esc((b.edits?.length&&b.edits[b.edits.length-1].was?.name)||(TEAM.includes(ME.name)?ME.name:''))}" autocomplete="off"></label>
+    <div class="sigwrap"><label>Crew chief (name)<input id="sigName" readonly tabindex="-1" placeholder="Choose who you are first" value="${esc(TEAM.includes(ME.name)?ME.name:'')}"></label>
       <div class="padh"><span>Crew chief signature</span><button class="back" id="sigClr" style="padding:0">Clear</button></div>
       <canvas class="pad" id="pad"></canvas>
       <p class="sub" style="margin:0">By signing, the crew chief places the order for the parts above. It can be changed later from the order history (it will have to be signed again).</p>
@@ -3105,7 +3106,8 @@ function openSign(n){
   $('#sigCancel').onclick=()=>{closeModal();invPane()};
   const err=(msg,el)=>{$('#sigErr').textContent=msg;if(el){el.scrollIntoView({block:'center'});el.focus()}};
   $('#sigOk').onclick=()=>{if(!b.session)return err('Choose the session (FP1, QP, R1…) at the top.',$('#pvSess'));
-    const name=$('#sigName').value.trim();if(!name)return err('Write the name of the crew chief.',$('#sigName'));
+    // The name is always the person using the app (chosen at sign-in), it cannot be typed.
+    const name=TEAM.includes(ME.name)?ME.name:'';if(!name){closeModal();askName(true);toast('Choose who you are, then place the order',3500);return}
     if(pad.empty())return err('The crew chief must sign in the box.');
     b.signed={name,ts:now(),png:pad.png(),by:ME.name||''};saveBatch(b);
     if(b.edits?.length)addLog(n,'obs',`Order of ${fmtTS(b.created)} changed and placed again (${b.lines.length} line(s), ${eur(lineTot(b.lines).t)})`);
