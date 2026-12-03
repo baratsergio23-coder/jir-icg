@@ -236,6 +236,11 @@ main{flex:1;min-height:0;overflow:auto}
 .zgrid .zh{background:var(--navy);color:#fff;font-weight:800;display:flex;align-items:center;justify-content:space-between;gap:8px}
 .zgrid .zn{font-weight:800;color:var(--navy);display:flex;flex-direction:column;justify-content:center}
 .zcell .thumbs{padding:0;min-height:0}
+.zgrid .zn small{font-size:12px;font-weight:600;color:var(--muted);margin-top:2px}
+.slots{display:grid;grid-template-columns:repeat(auto-fill,64px);gap:10px 8px;align-items:start}
+.slots .thumbs{overflow:visible;flex-wrap:nowrap}
+.slot{width:64px;height:64px;border:2px dashed var(--line);border-radius:8px;background:#fff;color:var(--muted);font-size:20px;font-weight:800;line-height:1;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.slot small{font-size:11px;font-weight:700;margin-top:2px}
 .znote{width:100%;border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:56px;resize:vertical;margin-top:6px}
 
 /* inventory */
@@ -2744,7 +2749,11 @@ const SESSIONS=['FP1','FP2','QP','WU','R1','R2','Test','Other'];
 const KINDS={crash:'Crash',tech:'Technical',material:'Material delivered'};
 const CONU_COL={'FIM Europe':'var(--s1)','FIM Asia':'var(--s5)','FIM Oceania':'var(--s3)','FIM North America':'var(--s4)','FIM Latin America':'var(--s6)','FIM Africa':'var(--s2)'};
 // Bike status: detail zones photographed before and after the event.
-const ZONES=[['left','Left side'],['right','Right side'],['front','Front'],['rear','Rear'],['top','Top · tank · seat'],['engine','Engine · exhaust'],['wheels','Wheels · brakes'],['other','Other details']];
+// Bikes status photo slots (user request 3 Dec): one photo each of front, rear, left, right + 10 detail photos of damaged parts.
+// Keys stay stable (photo zone); photos of the earlier zones (top, engine, wheels, other) are shown as "Earlier photos".
+const VIEWS=[['front','Front'],['rear','Rear'],['left','Left side'],['right','Right side']];
+const DETAILS=Array.from({length:10},(_,i)=>['d'+(i+1),'Damage detail '+(i+1)]);
+const ZONES=[...VIEWS,...DETAILS];
 const PHASES={before:'Before the event',after:'After the event'};
 // Who can use the app. The shared user "crewchief" picks a name from CREW right after signing in (it goes on every record).
 const CREW=['Vendel Templom','Andrea Stefano Brambilla','Riccardo Sammarone','Javier Barneto Sánchez','Anthony James Patterson','Marco Alberti'];
@@ -3177,31 +3186,39 @@ function logEntry(e){return `<div class="le"><div class="h"><span class="ty ${e.
 
 // ---- Bikes: status before / after the event (detail photos by zone) ----
 const bsRef=(id,ph)=>`bs:${CH}:${id}:${ph}`;
-const zonesDone=(id,ph)=>{const ps=photosOf(bsRef(id,ph));return ZONES.filter(([z])=>ps.some(p=>p.zone===z)).length};
+const zonesDone=(id,ph,list=VIEWS)=>{const ps=photosOf(bsRef(id,ph));return list.filter(([z])=>ps.some(p=>p.zone===z)).length};
+const doneTxt=(id,ph)=>{const v=zonesDone(id,ph),d=zonesDone(id,ph,DETAILS);return `${v}/${VIEWS.length}${d?` · ${d} damage`:''}`};
 function vBikes(){
-  const card=b=>{const n=riderOnBike(b.id),r=n!=null?riderBy(n):null,bf=zonesDone(b.id,'before'),af=zonesDone(b.id,'after');
+  const card=b=>{const n=riderOnBike(b.id),r=n!=null?riderBy(n):null,bf=zonesDone(b.id,'before'),af=zonesDone(b.id,'after'),V=VIEWS.length;
     return `<button class="bcard" data-b="${b.id}" style="--c:${r?CONU_COL[r.conu]:'var(--line)'}"><span class="j">${esc(bikeShort(b))}</span>
       <span class="r">${b.jir!=null?`Frame ${esc(b.frame)} · `:''}${r?`<b>#${r.n} ${esc(r.name)}</b>`:esc(b.note||'No rider')}</span>
-      <span class="bars"><span>Before</span><span class="meter b"><i style="width:${bf*100/ZONES.length}%"></i></span><span>${bf}/${ZONES.length}</span>
-        <span>After</span><span class="meter"><i style="width:${af*100/ZONES.length}%"></i></span><span>${af}/${ZONES.length}</span></span></button>`};
-  $('#main').innerHTML=`<p class="hint">${esc(C.name)} · ${BIKES.length} bikes. Detail photos of each bike <b>before</b> the event (delivery to the team) and <b>after</b> (return), zone by zone, to compare damage.</p>
+      <span class="bars"><span>Before</span><span class="meter b"><i style="width:${bf*100/V}%"></i></span><span>${doneTxt(b.id,'before')}</span>
+        <span>After</span><span class="meter"><i style="width:${af*100/V}%"></i></span><span>${doneTxt(b.id,'after')}</span></span></button>`};
+  $('#main').innerHTML=`<p class="hint">${esc(C.name)} · ${BIKES.length} bikes. Photos of each bike <b>before</b> the event (delivery to the team) and <b>after</b> (return): front, rear, left and right, plus up to 10 detail photos of damaged parts.</p>
     <div class="bikes">${BIKES.map(card).join('')}</div>`;
   $$('#main .bcard').forEach(x=>x.onclick=()=>go('bike',x.dataset.b));
 }
 function vBike(){
   const b=bikeBy(curBike);if(!b)return go('bikes');const n=riderOnBike(b.id),r=n!=null?riderBy(n):null;
   const note=ph=>DOCS.get(`bnote:${CH}:${b.id}:${ph}`)?.data.text||'';
-  const cell=(z,ph)=>{const ps=photosOf(bsRef(b.id,ph)).filter(p=>p.zone===z);
-    return `<div class="zcell"><div class="thumbs">${thumbsHTML(ps,true)}<button class="addp" data-add="${z}|${ph}">+ Photo</button></div></div>`};
+  // One photo per slot: the + button shows while the slot is empty (× on the photo to take it again).
+  const pz=(ph,z)=>photosOf(bsRef(b.id,ph)).filter(p=>p.zone===z);
+  const cell=(z,ph)=>{const ps=pz(ph,z);
+    return `<div class="zcell"><div class="thumbs">${thumbsHTML(ps,true)}${ps.length?'':`<button class="addp" data-add="${z}|${ph}">+ Photo</button>`}</div></div>`};
+  const slots=ph=>`<div class="zcell"><div class="slots">${DETAILS.map(([z],i)=>{const ps=pz(ph,z);
+    return ps.length?`<div class="thumbs">${thumbsHTML(ps,true)}</div>`:`<button class="slot" data-add="${z}|${ph}" aria-label="Add damage photo ${i+1}">+<small>${i+1}</small></button>`}).join('')}</div></div>`;
+  const old=ph=>photosOf(bsRef(b.id,ph)).filter(p=>!ZONES.some(([z])=>z===p.zone)),hasOld=old('before').length+old('after').length;
   $('#main').innerHTML=`<div class="bdet"><button class="back" id="bBack">‹ Bikes status</button>
     <h2>${esc(bikeTxt(b))}</h2><div class="sub">Chassis ${esc(b.chassis)}${b.km!=null?` · ${b.km.toLocaleString('en-GB')} km`:''}${r?` · #${r.n} ${esc(r.name)} · ${esc(r.conu)}`:''}${b.note?` · ${esc(b.note)}`:''}</div>
-    <div class="zgrid"><div class="zh first">Zone</div><div class="zh">${PHASES.before} <span>${zonesDone(b.id,'before')}/${ZONES.length}</span></div><div class="zh">${PHASES.after} <span>${zonesDone(b.id,'after')}/${ZONES.length}</span></div>
-      ${ZONES.map(([z,l])=>`<div class="zn">${esc(l)}</div>${cell(z,'before')}${cell(z,'after')}`).join('')}
+    <div class="zgrid"><div class="zh first">Zone</div><div class="zh">${PHASES.before} <span>${doneTxt(b.id,'before')}</span></div><div class="zh">${PHASES.after} <span>${doneTxt(b.id,'after')}</span></div>
+      ${VIEWS.map(([z,l])=>`<div class="zn">${esc(l)}</div>${cell(z,'before')}${cell(z,'after')}`).join('')}
+      <div class="zn">Damaged parts<small>detail photos · up to 10</small></div>${slots('before')}${slots('after')}
+      ${hasOld?`<div class="zn">Earlier photos</div>${['before','after'].map(ph=>`<div class="zcell"><div class="thumbs">${thumbsHTML(old(ph),true)}</div></div>`).join('')}`:''}
       <div class="zn">Notes</div><div><textarea class="znote" data-note="before" placeholder="State at delivery to the team…">${esc(note('before'))}</textarea></div><div><textarea class="znote" data-note="after" placeholder="Damage found at return…">${esc(note('after'))}</textarea></div>
     </div></div>`;
   $('#bBack').onclick=()=>go('bikes');
   $$('#main .zcell').forEach(c=>wireThumbs(c,vBike));
-  $$('#main [data-add]').forEach(x=>x.onclick=()=>{const [z,ph]=x.dataset.add.split('|');shoot({ref:bsRef(b.id,ph),zone:z,n},vBike)});
+  $$('#main [data-add]').forEach(x=>x.onclick=()=>{const [z,ph]=x.dataset.add.split('|');{const ref=bsRef(b.id,ph);shoot({ref,zone:z,n,label:capLabel({ref,zone:z})},vBike)}});
   $$('#main [data-note]').forEach(t=>t.onchange=()=>{put('bnote',`bnote:${CH}:${b.id}:${t.dataset.note}`,{bike:b.id,phase:t.dataset.note,text:t.value.trim()});toast('Note saved')});
 }
 
