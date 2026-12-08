@@ -250,6 +250,7 @@ main{flex:1;min-height:0;overflow:auto}
 .hhead .hint{flex:1 1 300px}
 .hhead .btn{flex:none}
 .conu .cc{background:var(--board);color:var(--ink);border-radius:999px;padding:0 8px;font-size:12px}
+.conu small{font-size:12px;color:var(--muted)}
 .plate .pst{margin-top:7px;font-size:11.5px;font-weight:700;color:#C9D1E6;line-height:1.35}
 .bscr{display:flex;flex-direction:column;height:100%}
 .bhead{display:flex;gap:12px;align-items:center;padding:8px 16px;background:#12141C;color:#fff;flex-wrap:wrap;flex:none}
@@ -2817,7 +2818,10 @@ const TEAM=[...new Set([...Object.values(ACCOUNTS),...CREW])];
 // Sergio or Marco give them (shared 'crew' doc per bike).
 const ADMINS=['Sergio Barat Vizcaí','Marco Alberti'];
 const isAdmin=()=>ADMINS.includes(ME.name);
-const CHIEFS=CREW.filter(n=>!ADMINS.includes(n));
+// Crew chief of each continent (user list 8 Dec), also the order of the groups on the home page.
+const CONU_CREW=[['FIM Europe','Andrea Stefano Brambilla'],['FIM Asia','Sergio Barat Vizcaí'],['FIM Oceania','Riccardo Sammarone'],
+  ['FIM North America','Anthony James Patterson'],['FIM Latin America','Vendel Templom'],['FIM Africa','Javier Barneto Sánchez']];
+const CHIEFS=[...new Set([...CONU_CREW.map(x=>x[1]),...CREW.filter(n=>!ADMINS.includes(n))])];
 let ACC=null; // name fixed by the signed-in personal account; null = shared crewchief user
 // Anyone who has chosen who they are can tick parts delivered (user request 3 Dec); the part keeps who and when.
 const canDeliver=()=>TEAM.includes(ME.name);
@@ -2874,7 +2878,10 @@ const riderOnBike=id=>riderOnBikeIn(CH,id);
 function bikeOf(n){return n==null?null:isBU(n)?bikeBy(n.slice(1))||null:BIKES.find(b=>riderOnBike(b.id)==n)||null}
 const unitOf=id=>riderOnBike(id)??('B'+id);
 // Crew chief of each bike (shared 'crew' doc), set by Sergio or Marco. A crew chief sees only their bikes.
-const crewOf=(id,c=CH)=>{const d=DOCS.get(`crew:${c}:${id}`);return d&&!d.del?d.data.cc||'':''};
+// Default = the crew chief of the continent of the rider on the bike (CONU_CREW); a choice made in the app wins (crewSet).
+function crewDefault(id,c=CH){const n=riderOnBikeIn(c,id),r=n!=null&&!isBU(n)?CHAMPS[c]?.RIDERS.find(x=>x.n==n):null;return r?(CONU_CREW.find(x=>x[0]===r.conu)?.[1]||''):''}
+const crewSet=(id,c=CH)=>{const d=DOCS.get(`crew:${c}:${id}`);return d&&!d.del?d.data.cc||'':''};
+const crewOf=(id,c=CH)=>crewSet(id,c)||crewDefault(id,c);
 const setCrew=(id,cc)=>put('crew',`crew:${CH}:${id}`,{bike:id,cc:cc||''});
 const seeBike=(id,c=CH)=>isAdmin()||(!!ME.name&&crewOf(id,c)===ME.name);
 const myBikes=()=>BIKES.filter(b=>seeBike(b.id));
@@ -3048,14 +3055,19 @@ function plateOf(b){
       <div class="team">${bu?`<span class="cpill" style="--c:#5D6680">${sp?'Spare bike':'No rider'}</span>`:`<span class="nat">${esc(r.nat)}</span><span class="cpill" style="--c:${col}">${esc(r.conu.replace('FIM ',''))}</span>`}</div>
       <div class="pst">Initial ${zonesDone(b.id,'before')}/${V} · End ${zonesDone(b.id,'after')}/${V}<br>Transponder ${ids.tr?'✓':'—'} · RaceLink ${ids.rl?'✓':'—'}</div></div>
     <div class="bike">${esc(bikeShort(b))}<span>${b.jir!=null?'Frame '+esc(b.frame):''}</span></div></button>`}
+// Home order (user request 8 Dec): rider number ascending, then the spares (Spare 1–4), then other bikes without rider.
+const bikeOrd=b=>{const n=unitOf(b.id),sp=spareOf(b.id);return isBU(n)?(sp?1000+ +sp[0].slice(-1):2000+(b.jir??0)):+n};
+const sortedBikes=()=>[...BIKES].sort((a,b)=>bikeOrd(a)-bikeOrd(b)||String(a.id).localeCompare(String(b.id),'en',{numeric:true}));
 function vHome(){
   if(!TEAM.includes(ME.name)){$('#main').innerHTML='<p class="locked">Choose who you are (top right) to see your bikes.</p>';return}
-  const adm=isAdmin(),sec=(title,bs)=>bs.length?`<div class="conu" style="--c:var(--board)"><i></i>${esc(title)} <span class="cc">${bs.length}</span></div><div class="riders">${bs.map(plateOf).join('')}</div>`:'';
+  const adm=isAdmin(),sec=(title,bs)=>{if(!bs.length)return '';const cn=CONU_CREW.find(x=>x[1]===title)?.[0];
+    return `<div class="conu" style="--c:${cn?CONU_COL[cn]:'var(--board)'}"><i></i>${esc(title)}${cn?` <small>· ${esc(cn.replace('FIM ',''))}</small>`:''} <span class="cc">${bs.length}</span></div><div class="riders">${bs.map(plateOf).join('')}</div>`};
+  const ci=x=>{const i=CHIEFS.indexOf(x);return i<0?99:i};
   let h='';
-  if(adm){const by={};BIKES.forEach(b=>{const k=crewOf(b.id)||(spareOf(b.id)?'~spare':'~none');(by[k]||(by[k]=[])).push(b)});
-    h=Object.keys(by).filter(k=>k[0]!=='~').sort((a,b)=>CHIEFS.indexOf(a)-CHIEFS.indexOf(b)).map(k=>sec(k,by[k])).join('')
+  if(adm){const by={};sortedBikes().forEach(b=>{const k=crewOf(b.id)||(spareOf(b.id)?'~spare':'~none');(by[k]||(by[k]=[])).push(b)});
+    h=Object.keys(by).filter(k=>k[0]!=='~').sort((a,b)=>ci(a)-ci(b)).map(k=>sec(k,by[k])).join('')
       +sec('Spare bikes · Sergio & Marco',by['~spare']||[])+sec('No crew chief yet',by['~none']||[])}
-  else h=sec('Your bikes · '+ME.name,myBikes());
+  else h=sec(ME.name,sortedBikes().filter(b=>seeBike(b.id)));
   const k=adm?BIKES.length:myBikes().length;
   $('#main').innerHTML=`<div class="hhead"><p class="hint">${esc(C.name)} · ${adm?`all ${k} bikes, by crew chief`:`${k} bike${k===1?'':'s'} for you`}. Tap a bike: spare parts, initial photos, end of the weekend photos, transponder and RaceLink.</p>${adm?'<button class="btn alt" id="crewBtn">Assign crew chiefs</button>':''}</div>
     ${C.provisional?'<div class="prov"><b>R3 parts and prices still to be confirmed.</b> The list is the one of the R3 World Cup without prices: every part shows “Price to confirm”.</div>':''}
@@ -3065,10 +3077,10 @@ function vHome(){
 }
 // Sergio / Marco: give each bike to a crew chief (one per bike; none = only Sergio and Marco see it). Saved at once for everyone.
 function openCrew(){if(!isAdmin())return;
-  openModal(`<h2>Crew chiefs · ${esc(C.cls)}</h2><div class="mh">Each crew chief sees only their bikes. Sergio and Marco see all of them.</div>
-    <div class="crl">${BIKES.map(b=>{const cc=crewOf(b.id);return `<label class="crr"><span><b>${esc(bikeShort(b))}</b>${esc(whoTxt(unitOf(b.id)))}</span><select data-cb="${esc(b.id)}"><option value="">—</option>${CHIEFS.map(c=>`<option ${c===cc?'selected':''}>${esc(c)}</option>`).join('')}</select></label>`}).join('')}</div>
+  openModal(`<h2>Crew chiefs · ${esc(C.cls)}</h2><div class="mh">Each crew chief sees only their bikes; by default the bikes of the riders of their continent. Sergio and Marco see all of them.</div>
+    <div class="crl">${sortedBikes().map(b=>{const cc=crewSet(b.id),df=crewDefault(b.id);return `<label class="crr"><span><b>${esc(bikeShort(b))}</b>${esc(whoTxt(unitOf(b.id)))}</span><select data-cb="${esc(b.id)}"><option value="">${esc(df?df+' (continent)':'—')}</option>${CHIEFS.map(c=>`<option ${c===cc?'selected':''}>${esc(c)}</option>`).join('')}</select></label>`}).join('')}</div>
     <div class="acts" style="padding:12px 0 0"><button class="btn go" id="crOk">Done</button></div>`);
-  $$('#mbox [data-cb]').forEach(s=>s.onchange=()=>{setCrew(s.dataset.cb,s.value);toast(`${bikeShort(bikeBy(s.dataset.cb))}: ${s.value||'no crew chief'}`)});
+  $$('#mbox [data-cb]').forEach(s=>s.onchange=()=>{setCrew(s.dataset.cb,s.value);toast(`${bikeShort(bikeBy(s.dataset.cb))}: ${crewOf(s.dataset.cb)||'no crew chief'}`)});
   $('#crOk').onclick=()=>{closeModal();render()}}
 // ---- catalogue ----
 const catItem=i=>{const x=CATALOG[i];return{key:'c'+i,s:x.s,c:x.c,d:x.d,p:x.p}};
@@ -3121,12 +3133,12 @@ function vBike(){
     <div class="bhead"><button class="back" id="bBack">‹ Bikes</button>
       <div class="av" style="${img?`background-image:url(${img})`:''}">${img?'':`<b>${esc(bu?(sp?'S'+sp[0].slice(-1):b?.jir??''):n)}</b>`}</div>
       <div class="bt"><div class="nm">${esc(whoTxt(n))}</div><div class="tm">${esc(b?bikeTxt(b):'No bike')}${b?.km!=null?` · ${b.km.toLocaleString('en-GB')} km`:''}${r&&!bu?` · ${esc(r.nat)} · ${esc(r.conu.replace('FIM ',''))}`:''}</div>${b&&noteOf(b)?`<div class="tm2">${esc(noteOf(b))}</div>`:''}</div>
-      <div class="bcc">${adm&&b?`<label>Crew chief<select id="bCrew"><option value="">—</option>${CHIEFS.map(c=>`<option ${c===cc?'selected':''}>${esc(c)}</option>`).join('')}</select></label><button class="back" id="bRider">${bu?'Put a rider on it':'Change rider'}</button>`:cc?`<span>Crew chief<b>${esc(cc)}</b></span>`:''}</div></div>
+      <div class="bcc">${adm&&b?`<label>Crew chief<select id="bCrew"><option value="">${esc(crewDefault(b.id)?crewDefault(b.id)+' (continent)':'—')}</option>${CHIEFS.map(c=>`<option ${c===crewSet(b.id)?'selected':''}>${esc(c)}</option>`).join('')}</select></label><button class="back" id="bRider">${bu?'Put a rider on it':'Change rider'}</button>`:cc?`<span>Crew chief<b>${esc(cc)}</b></span>`:''}</div></div>
     <div class="btabs">${BTABS.map(([k,l])=>`<button data-bt="${k}" class="${btab===k?'on':''}" ${!b&&k!=='parts'?'disabled':''}>${l}${b?badge(k):''}</button>`).join('')}</div>
     <div class="bbody" id="bBody"></div></div>`;
   $('#bBack').onclick=()=>go('home');
   $$('.btabs [data-bt]').forEach(x=>x.onclick=()=>{btab=x.dataset.bt;vBike()});
-  const sc=$('#bCrew');if(sc)sc.onchange=()=>{setCrew(b.id,sc.value);toast(`${bikeShort(b)}: ${sc.value||'no crew chief'}`)};
+  const sc=$('#bCrew');if(sc)sc.onchange=()=>{setCrew(b.id,sc.value);toast(`${bikeShort(b)}: ${crewOf(b.id)||'no crew chief'}`)};
   const rb=$('#bRider');if(rb)rb.onclick=()=>openRiderPicker(b.id);
   ({parts:partsTab,before:()=>photoTab('before'),after:()=>photoTab('after'),ids:idsTab})[btab]();
 }
