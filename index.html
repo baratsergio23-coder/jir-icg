@@ -289,16 +289,6 @@ main{flex:1;min-height:0;overflow:auto}
 .crr b{color:var(--navy);margin-right:6px}
 .crr select{border:1px solid var(--line);border-radius:6px;padding:6px 8px;max-width:52%;background:#fff}
 
-/* inventory */
-.ivh{display:flex;gap:16px;align-items:center;flex-wrap:wrap;padding:12px 16px;background:#fff;border-bottom:1px solid var(--line)}
-.ivh .k{font-size:13px;color:var(--muted)}
-.ivh .k b{display:block;font-size:22px;color:var(--ink);font-variant-numeric:tabular-nums}
-.irow{display:grid;grid-template-columns:1fr 110px auto;gap:10px;align-items:center;background:#fff;border-radius:8px;padding:8px 12px;margin-bottom:5px}
-.irow.in{outline:2px solid var(--ok)}
-.irow .d{font-weight:600}
-.irow .v{text-align:right;font-variant-numeric:tabular-nums;font-weight:700;font-size:14px}
-.irow .v small{display:block;color:var(--muted);font-weight:500;font-size:12px}
-.irow .step input{width:54px;text-align:center;border:1px solid var(--line);border-radius:8px;padding:6px 4px;font-weight:800}
 
 /* tables (invoices, log) */
 .sum{padding:22px;max-width:1100px}
@@ -394,8 +384,6 @@ main{flex:1;min-height:0;overflow:auto}
   .zgrid{grid-template-columns:1fr 1fr}
   .zgrid .zn{grid-column:1/-1;background:var(--track)}
   .zgrid .zh.first{display:none}
-  .irow{grid-template-columns:1fr auto}
-  .irow .v{grid-column:1;text-align:left}
   .sum{padding:12px}
   .ohead{display:none}
   .orow{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"rid st" "od tot" "ses cnt";gap:4px 10px;padding:10px 12px}
@@ -416,7 +404,6 @@ main{flex:1;min-height:0;overflow:auto}
       <button id="navHome" class="on">Bikes</button>
       <button id="navStart">Before starting<span class="cnt" id="cntStart">0</span></button>
       <button id="navCrash">Crash parts<span class="cnt" id="cntCrash">0</span></button>
-      <button id="navStock">Inventory</button>
       <button id="navLog">Log</button>
     </nav>
     <button class="me" id="meBtn" title="Who is using this device · sync"><span class="dot" id="syncDot"></span><span id="meTxt"></span></button>
@@ -2837,7 +2824,7 @@ function useChamp(c){CH=c;LS.set('icg.champ',c);C=CHAMPS[c];RIDERS=C.RIDERS;BIKE
 useChamp(CH);
 
 // ================= local store (IndexedDB) =================
-// docs: every shared record {id, champ, kind, data, ts (last change, ISO), by (name), del}. kind = batch | log | assign | count | bnote.
+// docs: every shared record {id, champ, kind, data, ts (last change, ISO), by (name), del}. kind = batch | log | assign | bnote | crew | bdata (old count docs of the removed inventory are ignored).
 // photos: {id, champ, ref, zone, n, blob (null until downloaded), path (on the server), ts, by, del, up (uploaded)}.
 const IDB=new Promise((ok,ko)=>{const r=indexedDB.open('icg',1);
   r.onupgradeneeded=()=>{const db=r.result;db.createObjectStore('docs',{keyPath:'id'});db.createObjectStore('photos',{keyPath:'id'})};
@@ -3021,7 +3008,7 @@ function closeModal(){$('#modal').classList.remove('on');$('#mbox').innerHTML=''
 
 // ================= views =================
 let view='home',cur=null,tab='kit',q='',ptab='inv',bookSec=null,curBike=null,showInv=false,btab='parts';
-const NAV=[['Home','home'],['Start','start'],['Crash','crash'],['Stock','stock'],['Log','log']];
+const NAV=[['Home','home'],['Start','start'],['Crash','crash'],['Log','log']];
 NAV.forEach(([k,v])=>$('#nav'+k).onclick=()=>go(v));
 $('#home').onclick=()=>{go('home');$('#main').scrollTop=0};
 // go('bike', id) opens a bike (orders of the rider on it, or of the bike itself when nobody rides it);
@@ -3029,13 +3016,12 @@ $('#home').onclick=()=>{go('home');$('#main').scrollTop=0};
 function go(v,arg){
   if(v==='bike'){const o=arg!=null&&typeof arg==='object'?arg:{bike:arg},id=o.bike??null,n=o.n!=null?o.n:id!=null?unitOf(id):null;
     if(n!==cur||id!==curBike){ptab='inv';q='';bookSec=null;showInv=false}cur=n;curBike=id;if(o.tab)btab=o.tab}
-  if(v==='stock'&&view!=='stock'){q='';bookSec=null}
   if(v!==view)$('#main').scrollTop=0;view=v;
   NAV.forEach(([k,x])=>$('#nav'+k).classList.toggle('on',x===v||(x==='home'&&v==='bike')));
   render()}
 function render(){freeURLs();refreshCount();drawChamp();drawMe();
   if(CAPR)return vCapture();
-  ({home:vHome,bike:vBike,start:()=>vInvoices('start'),crash:()=>vInvoices('crash'),stock:vStock,log:vLog})[view]()}
+  ({home:vHome,bike:vBike,start:()=>vInvoices('start'),crash:()=>vInvoices('crash'),log:vLog})[view]()}
 // Riders with orders in a championship (also the one not on screen, so nobody misses orders made in the other one).
 const ordersIn=c=>new Set(docs('batch',c).filter(d=>d.data.lines.length).map(d=>d.data.n)).size;
 function drawChamp(){$('#champ').innerHTML=Object.values(CHAMPS).map(c=>{const k=ordersIn(c.id);return `<button data-c="${c.id}" class="${c.id===CH?'on':''}">${c.id}<small>${c.cls}</small>${k?`<span class="ccnt">${k}</span>`:''}</button>`}).join('');
@@ -3089,7 +3075,7 @@ const bookItem=r=>r.i!=null?catItem(r.i):{key:'b:'+r.c+'|'+r.d,s:/^9\d{4}|^[0-9A
 let ALL=null,ALLCH=null;
 function allItems(){if(ALLCH===CH)return ALL;const all=CATALOG.map((x,i)=>catItem(i)),seen=new Set(all.map(it=>it.key));
   BOOK.forEach(s=>s.rows.forEach(r=>{if(r.g||r.i!=null||/^PENDING/i.test(r.c))return;const it=bookItem(r);if(!seen.has(it.key)){seen.add(it.key);all.push(it)}}));ALL=all;ALLCH=CH;return all}
-// Shared list renderer (rider screen and inventory): rowFn(item, pos) returns the row HTML (with data-k), onPick wires it.
+// Shared list renderer (bike screen): rowFn(item, pos) returns the row HTML (with data-k), onPick wires it.
 function partsList(L,rowFn,onPick){
   const ql=q.trim().toLowerCase(),match=it=>!ql||(it.d+' '+it.c+' '+it.s).toLowerCase().includes(ql);let h='';const MAP={};
   const reg=(it,pos)=>{MAP[it.key]=it;return rowFn(it,pos)};
@@ -3318,43 +3304,6 @@ function idsTab(){
   ['f_tr','f_rl'].forEach(i=>{const e=$('#'+i);e.onchange=()=>{if(save())toast('Saved')};e.onkeydown=ev=>{if(ev.key==='Enter')e.blur()}});
   $('#idSave').onclick=()=>{save();toast('Saved');vBike()};
 }
-// ---- Inventory: count the stock of spare parts and value it ----
-// Each device keeps its own count of each part ('count' doc per part and device), so several people can count at the same time;
-// the stock shown is the sum of all devices.
-const countId=key=>`count:${CH}:${key}:${ME.device}`;
-function stockOf(key){return docs('count').filter(d=>d.data.key===key).reduce((a,d)=>a+d.data.qty,0)}
-function stockAll(){const m=new Map();docs('count').forEach(d=>{const x=m.get(d.data.key)||{key:d.data.key,s:d.data.s,c:d.data.c,d:d.data.d,p:d.data.p,qty:0};x.qty+=d.data.qty;m.set(d.data.key,x)});return [...m.values()].filter(x=>x.qty!==0)}
-function setMyCount(it,total){const mine=DOCS.get(countId(it.key))?.data.qty||0,qty=mine+(total-stockOf(it.key));
-  put('count',countId(it.key),{key:it.key,s:it.s,c:it.c,d:it.d,p:it.p,qty})}
-let stockOnly=false;
-function vStock(){
-  const all=stockAll(),units=all.reduce((a,x)=>a+x.qty,0),value=all.reduce((a,x)=>a+(x.p||0)*x.qty,0),na=all.filter(x=>x.p==null).length;
-  $('#main').innerHTML=`<div class="pick" style="grid-template-columns:1fr"><section class="browse" style="border:0;display:flex">
-    <div class="ivh"><div class="k">Parts counted<b>${all.length}</b></div><div class="k">Units<b>${units}</b></div><div class="k">Stock value<b>${eur(value)}</b></div>
-      ${na?`<div class="k na">${na} part(s) with price to confirm</div>`:''}<span style="flex:1"></span><button class="btn alt" id="ivOnly" style="flex:none">${stockOnly?'Show all parts':'Show counted only'}</button><button class="btn" id="ivXls" style="flex:none">Inventory Excel</button></div>
-    <div class="tools">
-      <div class="seg"><button data-t="kit">Race kit</button><button data-t="book">Parts book</button><button data-t="all">All parts</button></div>
-      <div class="search"><span aria-hidden="true">⌕</span><input id="q" placeholder="Search name or part number" value="${esc(q)}" autocomplete="off"></div>
-    </div><div class="list" id="list"></div></section></div>`;
-  $$('.seg [data-t]').forEach(b=>{b.classList.toggle('on',b.dataset.t===tab);b.onclick=()=>{tab=b.dataset.t;bookSec=null;$$('.seg [data-t]').forEach(x=>x.classList.toggle('on',x===b));stockList()}});
-  const qi=$('#q');qi.oninput=()=>{q=qi.value;stockList()};
-  $('#ivOnly').onclick=()=>{stockOnly=!stockOnly;vStock()};$('#ivXls').onclick=()=>exportStock();
-  stockList();
-}
-function stockList(){
-  const L=$('#list');if(!L)return;
-  const row=(it,pos)=>{const qn=stockOf(it.key);if(stockOnly&&!qn)return '';return `<div class="irow ${qn?'in':''}"><div><div class="d">${pos?`<span style="color:var(--blue);font-weight:800">${esc(pos)}</span> `:''}${esc(it.d)}</div><div class="sub">${esc([it.s,it.c].filter(Boolean).join(' · '))}</div></div>
-    <div class="v">${it.p==null?'<span class="na">Price to confirm</span>':eur(it.p*qn)}<small>${it.p==null?'':eur(it.p)+' each'}</small></div>
-    <div class="step" data-k="${esc(it.key)}"><button data-d="-1" aria-label="One less">−</button><input inputmode="numeric" value="${qn}" aria-label="Units"><button data-d="1" aria-label="One more">+</button></div></div>`};
-  partsList(L,row,(box,it)=>{
-    const inp=box.querySelector('input'),set=v=>{setMyCount(it,Math.max(0,v));const st=L.scrollTop;stockList();L.scrollTop=st;refreshStockHead()};
-    box.querySelectorAll('button').forEach(b=>b.onclick=()=>set(stockOf(it.key)+ +b.dataset.d));
-    inp.onchange=()=>set(parseInt(inp.value)||0);inp.onfocus=()=>inp.select()});
-  if(stockOnly&&!L.querySelector('.irow'))L.insertAdjacentHTML('beforeend','<p class="empty">Nothing counted yet in this list.</p>');
-}
-function refreshStockHead(){const all=stockAll(),k=$$('.ivh .k b');if(k.length<3)return;
-  k[0].textContent=all.length;k[1].textContent=all.reduce((a,x)=>a+x.qty,0);k[2].textContent=eur(all.reduce((a,x)=>a+(x.p||0)*x.qty,0))}
-
 // ---- Orders: history of every order (newest first), both championships; tap one to see, edit or mark it completed ----
 // Status: open (parts chosen, not placed) → placed (crew chief signed) → completed (done: {ts, by}, parts handed over).
 const allOrders=()=>[...DOCS.values()].filter(d=>d.kind==='batch'&&!d.del&&CHAMPS[d.champ]&&d.data.lines.length).map(d=>({b:d.data,champ:d.champ}));
@@ -3510,22 +3459,10 @@ async function photoRows(wb,ws,ps,row,name){
     const id=wb.addImage({base64:await b64of(blob),extension:'jpeg'});ws.addImage(id,{tl:{col:col===0?0:2.05,row:row-1},ext:{width:W,height:H}});
     if(i%2===1||i===ok.length-1)row+=2}
   return row}
-async function buildStock(){
-  const wb=new ExcelJS.Workbook();wb.creator='JiR ICG APP';const ws=wb.addWorksheet('Inventory '+C.cls,{views:[{showGridLines:false}]});
-  ws.columns=[{width:16},{width:26},{width:44},{width:8},{width:20},{width:16}];
-  ws.mergeCells('A1:F1');ws.getCell('A1').value=`JiR · ${EVENT.name} · ${C.cls} — SPARE PARTS INVENTORY`;ws.getCell('A1').font={bold:true,size:14,color:{argb:NAVYX}};
-  ws.getCell('A2').value=`Generated ${fmtTS(now())}${ME.name?' · '+ME.name:''}${C.provisional?' · prices still to be confirmed':''}`;ws.getCell('A2').font={italic:true,color:{argb:'FF5D6680'}};
-  hdr(ws.getRow(4),['Supplier','Part number','Part name description','QTY.','20% Discount Price','VALUE']);
-  const items=stockAll().sort((a,b)=>(a.s||'').localeCompare(b.s||'')||a.d.localeCompare(b.d));let row=5;
-  for(const x of items){const r=ws.getRow(row);r.values=[x.s||'',x.c||'',x.d,x.qty,x.p,{formula:`E${row}*D${row}`,result:(x.p||0)*x.qty}];r.getCell(5).numFmt=EURF;r.getCell(6).numFmt=EURF;row++}
-  const t=ws.getRow(row);t.getCell(3).value='TOTAL';t.getCell(4).value=row>5?{formula:`SUM(D5:D${row-1})`}:0;t.getCell(6).value=row>5?{formula:`SUM(F5:F${row-1})`}:0;t.getCell(6).numFmt=EURF;
-  t.eachCell(c=>{c.font={bold:true};c.border={top:{style:'medium',color:{argb:NAVYX}}}});
-  return wb}
 async function exportDeliveries(){
   const u=units().filter(r=>unsigned(r.n));if(u.length&&!confirm(`${u.length} rider(s) have orders not placed yet (they go in the Excel as NOT PLACED).\n\nContinue?`))return;
   const ok=await saveXlsx(buildDeliveries,`ICG_${C.cls}_Deliveries`);
   if(ok)units().forEach(r=>batchesOf(r.n).forEach(b=>{if(b.signed&&b.lines.length&&!b.sent){b.sent=now();saveBatch(b)}}));render()}
-const exportStock=()=>saveXlsx(buildStock,`ICG_${C.cls}_Inventory`);
 // Share (APK and phones) or download (computers). Returns true when the file was sent or saved.
 // Orders CSV for invoicing and backups (user request 3 Dec): one row per part of every order, both championships.
 // Only the owner's personal account sees the button (EXPORT_BY). Standard CSV (comma, dot decimals, dates 2026-12-03 19:07)
@@ -3575,8 +3512,8 @@ function askName(force){
   if(ok&&!force)return;
   const st={local:'This device only (no server configured yet).',online:'Connected: changes are shared instantly.',offline:'No connection: changes are kept on this device and sent when there is signal.',error:'Server error: changes are kept on this device.',login:'Not signed in to the team account.'}[SYNC];
   const pend=OUT.size+POUT.size;
-  openModal((ACC?`<h2>${esc(ACC)}</h2><div class="mh">Signed in with your own account. Your name is saved with every order, photo, count and note.</div>`
-      :`<h2>Who are you?</h2><div class="mh">Your name is saved with every order, photo, count and note.</div>
+  openModal((ACC?`<h2>${esc(ACC)}</h2><div class="mh">Signed in with your own account. Your name is saved with every order, photo and note.</div>`
+      :`<h2>Who are you?</h2><div class="mh">Your name is saved with every order, photo and note.</div>
     <div class="who-list">${CREW.map(n=>`<button class="${n===ME.name?'on':''}" data-me="${esc(n)}">${esc(n)}${ROLE[n]?`<small>${esc(ROLE[n])}</small>`:''}</button>`).join('')}</div>`)+`
     <p class="note"><span class="dot ${SYNC}" style="display:inline-block;margin-right:6px"></span>${esc(st)}${pend&&CFG.url?` ${pend} change(s) waiting to be sent.`:''}</p>
     ${SB||ok?`<div class="acts" style="padding:8px 0 0">${SB?'<button class="btn alt" id="meOut">Sign out</button>':''}${ok?`<button class="btn alt" id="meClose">${ACC?'Close':'Cancel'}</button>`:''}</div>`:''}`,'small');
