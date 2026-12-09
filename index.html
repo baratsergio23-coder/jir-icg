@@ -230,6 +230,10 @@ main{flex:1;min-height:0;overflow:auto}
 .camv .shut:active{background:#fff}
 .camv .cr{flex:1;display:flex;justify-content:flex-end}
 .camv .cdone{background:var(--yellow,#FFD21F);color:#111;font-weight:800;font-size:17px;border-radius:10px;padding:14px 22px}
+.camv .cdone:disabled{background:#3A3F48;color:#B9C0CC}
+.camv .ctop{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.camv .cneed{color:#FFD21F}
+.camv .cx{background:rgba(255,255,255,.15);color:#fff;font-weight:700;border-radius:8px;padding:8px 14px}
 .camv .cdone b{display:inline-block;min-width:26px;margin-left:6px;background:#111;color:#fff;border-radius:999px;padding:1px 8px;font-size:14px}
 .capw{max-width:520px;margin:0 auto;padding:18px 16px 30px;display:flex;flex-direction:column;gap:12px}
 .capw h2{margin:0;color:var(--navy);font-size:24px}
@@ -2957,26 +2961,30 @@ async function addPhotos(src,rec,after){
   schedulePush();toast(blobs.length>1?blobs.length+' photos added':'Photo added');after&&after();
 }
 // In-app camera (user request 9 Dec): the camera stays open; each tap of the round button saves a photo at once
-// (1600 px JPEG, like the others), Done closes it. Without camera access (old browser, permission refused) the system camera opens.
+// (1600 px JPEG, like the others), Done closes it. At least 4 shots each time (user request 9 Dec, MINSHOTS): Done unlocks at 4/4;
+// Cancel (top right) closes before that, keeping the photos already taken. Without camera access (old browser, permission refused) the system camera opens.
+const MINSHOTS=4;
 async function burst(rec,after){
   let st=null;
   try{st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1440}},audio:false})}catch(e){st=null}
   if(!st)return addPhotos('camera',rec,after);
   const ov=document.createElement('div');ov.className='camv';
-  ov.innerHTML=`<video playsinline muted autoplay></video><div class="ctop">${esc(rec.label||'Photos')}</div>
-    <div class="cbar"><div class="cth"></div><button class="shut" aria-label="Take photo"></button><div class="cr"><button class="cdone">Done <b>0</b></button></div></div>`;
-  document.body.appendChild(ov);const v=ov.querySelector('video'),th=ov.querySelector('.cth'),cnt=ov.querySelector('.cdone b'),mine=[];
+  ov.innerHTML=`<video playsinline muted autoplay></video><div class="ctop"><span>${esc(rec.label||'Photos')} · <b class="cneed">at least ${MINSHOTS} photos</b></span><button class="cx">Cancel</button></div>
+    <div class="cbar"><div class="cth"></div><button class="shut" aria-label="Take photo"></button><div class="cr"><button class="cdone" disabled>Done <b>0/${MINSHOTS}</b></button></div></div>`;
+  document.body.appendChild(ov);const v=ov.querySelector('video'),th=ov.querySelector('.cth'),cnt=ov.querySelector('.cdone b'),dn=ov.querySelector('.cdone'),mine=[];
   v.srcObject=st;try{await v.play()}catch(e){}
   let k=0,busy=0;
   ov.querySelector('.shut').onclick=async()=>{if(!v.videoWidth)return;
     const z=Math.min(1,1600/Math.max(v.videoWidth,v.videoHeight)),c=document.createElement('canvas');c.width=Math.round(v.videoWidth*z);c.height=Math.round(v.videoHeight*z);
     c.getContext('2d').drawImage(v,0,0,c.width,c.height);busy++;
-    try{const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.85));if(blob){await savePhoto(rec,blob);k++;cnt.textContent=k;
+    try{const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.85));if(blob){await savePhoto(rec,blob);k++;cnt.textContent=k<MINSHOTS?k+'/'+MINSHOTS:k;dn.disabled=k<MINSHOTS;
       const u=URL.createObjectURL(blob);mine.push(u);const i=document.createElement('img');i.src=u;th.prepend(i);while(th.children.length>6)th.lastChild.remove()}}
     catch(e){toast('Photo not saved')}busy--};
-  ov.querySelector('.cdone').onclick=async()=>{while(busy)await new Promise(r=>setTimeout(r,50));
+  const close=async()=>{while(busy)await new Promise(r=>setTimeout(r,50));
     st.getTracks().forEach(t=>t.stop());ov.remove();mine.forEach(u=>URL.revokeObjectURL(u));
     if(k){schedulePush();toast(k>1?k+' photos added':'Photo added')}after&&after()};
+  dn.onclick=()=>{if(k>=MINSHOTS)close()};
+  ov.querySelector('.cx').onclick=()=>{if(k&&k<MINSHOTS&&!confirm(`Only ${k} of ${MINSHOTS} photos. Close the camera anyway? The ${k} photo${k>1?'s':''} taken are kept.`))return;close()};
 }
 async function delPhoto(id){const p=PHOTOS.get(id);if(!p)return;p.del=true;p.ts=now();await tx('photos','readwrite',s=>{s.put(p)});POUT.add(id);saveOut();schedulePush()}
 // Choose camera or gallery (small dialog; the APK and phones open the system camera through the file input).
@@ -3312,7 +3320,7 @@ function photoTab(){
   const B=$('#bBody');B.className='bbody';const b=bikeBy(curBike),ps=bikePhotos(b.id),rec={ref:bsRef(b.id,'photos'),n:cur,label:`${bikeShort(b)} · Photos`};
   const note=DOCS.get(`bnote:${CH}:${b.id}:photos`)?.data.text||'',old=['before','after'].map(ph=>[ph,DOCS.get(`bnote:${CH}:${b.id}:${ph}`)?.data.text||'']).filter(x=>x[1]);
   B.innerHTML=`<div class="bdet"><div class="pacts"><button class="btn go big" id="phTake">Take photos</button><button class="btn alt" id="phGal2">From gallery</button>
-      <span class="sub">${ps.length?`<b>${ps.length} photo${ps.length>1?'s':''}</b> · `:''}The camera stays open: shoot all you need, then Done.</span></div>
+      <span class="sub">${ps.length?`<b>${ps.length} photo${ps.length>1?'s':''}</b> · `:''}The camera stays open: at least 4 photos each time, then Done.</span></div>
     <div class="thumbs bph">${ps.length?thumbsHTML(ps,true):'<p class="empty">No photos of this bike yet.</p>'}</div>
     ${old.map(([ph,t])=>`<p class="sub">${esc(PHASES[ph])}: ${esc(t)}</p>`).join('')}
     <textarea class="znote" id="bNote" placeholder="Notes (optional)">${esc(note)}</textarea></div>`;
