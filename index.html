@@ -2892,7 +2892,7 @@ const myBikes=()=>BIKES.filter(b=>seeBike(b.id));
 function seeUnit(c,n,bike){if(isAdmin())return true;const ch=CHAMPS[c];if(!ch)return false;
   if(bike!=null&&seeBike(bike,c))return true;if(n==null)return false;if(isBU(n))return seeBike(n.slice(1),c);
   const rb=ch.BIKES.find(b=>riderOnBikeIn(c,b.id)==n);return !!rb&&seeBike(rb.id,c)}
-// Transponder number and RaceLink serial of each bike ('bdata' doc; h = who / when per field).
+// RaceLink serial of each bike ('bdata' doc; h = who / when per field). Transponder removed 9 Dec (the organisers give it): an old tr value stays in the doc, not shown.
 const bdata=(id,c=CH)=>DOCS.get(`bdata:${c}:${id}`)?.data||{};
 function assignBike(n,id){
   const old=bikeOf(n),prev=id!=null?riderOnBike(id):null;
@@ -3084,7 +3084,7 @@ function plateOf(b){
     ${bu?`<div class="ph nopic" style="--c:var(--board)"><span class="big">${esc(sp?'S'+sp[0].slice(-1):b.jir??'—')}</span></div>`:portrait(n,'ph',col)}${bu?'':`<div class="num">${r.n}</div>`}
     <div class="body"><div class="fn">${esc(r.fn)}</div><div class="sn">${esc(r.sn)}</div>
       <div class="team">${bu?`<span class="cpill" style="--c:#5D6680">${sp?'Spare bike':'No rider'}</span>`:`<span class="nat">${esc(r.nat)}</span><span class="cpill" style="--c:${col}">${esc(r.conu.replace('FIM ',''))}</span>`}</div>
-      <div class="pst">${np?np+' photo'+(np>1?'s':''):'No photos'}<br>Transponder ${ids.tr?'✓':'—'} · RaceLink ${ids.rl?'✓':'—'}</div></div>
+      <div class="pst">${np?np+' photo'+(np>1?'s':''):'No photos'}<br>RaceLink ${ids.rl?'✓':'—'}</div></div>
     <div class="bike">${esc(bikeShort(b))}<span>${b.jir!=null?'Frame '+esc(b.frame):''}</span></div></button>`}
 // Home order (user request 8 Dec): rider number ascending, then the spares (Spare 1–4), then other bikes without rider.
 const bikeOrd=b=>{const n=unitOf(b.id),sp=spareOf(b.id);return isBU(n)?(sp?1000+ +sp[0].slice(-1):2000+(b.jir??0)):+n};
@@ -3100,7 +3100,7 @@ function vHome(){
       +sec('Spare bikes · Sergio & Marco',by['~spare']||[])+sec('No crew chief yet',by['~none']||[])}
   else h=sec(ME.name,sortedBikes().filter(b=>seeBike(b.id)));
   const k=adm?BIKES.length:myBikes().length;
-  $('#main').innerHTML=`<div class="hhead"><p class="hint">${esc(C.name)} · ${adm?`all ${k} bikes, by crew chief`:`${k} bike${k===1?'':'s'} for you`}. Tap a bike: crash parts, photos, transponder and RaceLink.</p>${adm?'<button class="btn alt" id="crewBtn">Assign crew chiefs</button>':''}</div>
+  $('#main').innerHTML=`<div class="hhead"><p class="hint">${esc(C.name)} · ${adm?`all ${k} bikes, by crew chief`:`${k} bike${k===1?'':'s'} for you`}. Tap a bike: crash parts, photos and RaceLink.</p>${adm?'<button class="btn alt" id="crewBtn">Assign crew chiefs</button>':''}</div>
     ${C.provisional?'<div class="prov"><b>R3 parts and prices still to be confirmed.</b> The list is the one of the R3 World Cup without prices: every part shows “Price to confirm”.</div>':''}
     ${h||`<p class="locked">No ${esc(C.cls)} bikes given to you yet.<br>Sergio or Marco assign each crew chief's bikes.</p>`}`;
   $$('#main .plate').forEach(x=>x.onclick=()=>go('bike',x.dataset.b));
@@ -3152,14 +3152,14 @@ function list(){
     (b,it)=>b.onclick=()=>{add(n,it);const st=L.scrollTop;list();L.scrollTop=st;invPane();mobBar();toast('Added: '+it.d)});
 }
 
-// ---- Bike screen (user request 7 Dec): Spare parts · Initial photos · End of the weekend · Transponder & RaceLink ----
-const BTABS=[['parts','Spare parts'],['photos','Photos'],['ids','Transponder · RaceLink']];
+// ---- Bike screen: Spare parts · Photos · RaceLink (transponder removed 9 Dec) ----
+const BTABS=[['parts','Spare parts'],['photos','Photos'],['ids','RaceLink']];
 function vBike(){
   const b=curBike!=null?bikeBy(curBike):null;if(cur==null&&!b)return go('home');
   if(!seeUnit(CH,cur,b?.id)){toast('This bike is not one of yours');return go('home')}
   if(!b||!BTABS.some(x=>x[0]===btab))btab='parts';
   const n=cur,bu=isBU(n),img=bu?null:RIDER_IMG[CH+':'+n],r=riderBy(n),cc=b?crewOf(b.id):'',adm=isAdmin(),sp=b?spareOf(b.id):null,ids=b?bdata(b.id):{};
-  const badge=k=>k==='photos'?`<small>${bikePhotos(b.id).length}</small>`:k==='ids'?`<small>${[ids.tr,ids.rl].filter(Boolean).length}/2</small>`:'';
+  const badge=k=>k==='photos'?`<small>${bikePhotos(b.id).length}</small>`:k==='ids'?`<small>${ids.rl?'✓':'—'}</small>`:'';
   $('#main').innerHTML=`<div class="bscr">
     <div class="bhead"><button class="back" id="bBack">‹ Bikes</button>
       <div class="av" style="${img?`background-image:url(${img})`:''}">${img?'':`<b>${esc(bu?(sp?'S'+sp[0].slice(-1):b?.jir??''):n)}</b>`}</div>
@@ -3329,17 +3329,17 @@ function photoTab(){
   $('#phGal2').onclick=()=>addPhotos('gallery',rec,vBike);
   $('#bNote').onchange=e=>{put('bnote',`bnote:${CH}:${b.id}:photos`,{bike:b.id,phase:'photos',text:e.target.value.trim()});toast('Note saved')};
 }
-// Transponder number and RaceLink serial: saved when the field is left (or Save); each change goes to the log with who and when.
+// RaceLink serial: saved when the field is left (or Save); each change goes to the log with who and when. No transponder (given by the organisers).
 function idsTab(){
   const B=$('#bBody');B.className='bbody';const b=bikeBy(curBike),x=bdata(b.id);
   const f=(k,l,ph)=>`<label class="field big">${l}<input id="f_${k}" value="${esc(x[k]||'')}" placeholder="${ph}" autocomplete="off" autocapitalize="characters" spellcheck="false">${x.h?.[k]?`<small>Saved by ${esc(x.h[k].by)} · ${esc(fmtTS(x.h[k].ts))}</small>`:'<small>Not written yet</small>'}</label>`;
-  B.innerHTML=`<div class="bdet ids"><p class="sub" style="margin:0">Numbers fitted on <b>${esc(bikeTxt(b))}</b>. Saved with your name, date and time; every change goes to the log.</p>
-    ${f('tr','Transponder number','Number on the transponder')}${f('rl','RaceLink serial number','Serial on the RaceLink unit')}
+  B.innerHTML=`<div class="bdet ids"><p class="sub" style="margin:0">RaceLink unit fitted on <b>${esc(bikeTxt(b))}</b>. Saved with your name, date and time; every change goes to the log.</p>
+    ${f('rl','RaceLink serial number','Serial on the RaceLink unit')}
     <div class="acts" style="padding:16px 0 0"><button class="btn go" id="idSave" style="flex:none;min-width:180px">Save</button></div></div>`;
-  const save=()=>{const old=bdata(b.id),v={tr:$('#f_tr').value.trim(),rl:$('#f_rl').value.trim()},ch=['tr','rl'].filter(k=>(old[k]||'')!==v[k]);if(!ch.length)return false;
+  const save=()=>{const old=bdata(b.id),v={tr:old.tr||'',rl:$('#f_rl').value.trim()},ch=['rl'].filter(k=>(old[k]||'')!==v[k]);if(!ch.length)return false;
     const h={...(old.h||{})};ch.forEach(k=>h[k]={by:ME.name||'',ts:now()});put('bdata',`bdata:${CH}:${b.id}`,{bike:b.id,tr:v.tr,rl:v.rl,h});
     addLog(cur,'bike',ch.map(k=>`${k==='tr'?'Transponder':'RaceLink serial'} ${bikeShort(b)}: ${v[k]||'(empty)'}${old[k]?` (was ${old[k]})`:''}`).join(' · '));return true};
-  ['f_tr','f_rl'].forEach(i=>{const e=$('#'+i);e.onchange=()=>{if(save())toast('Saved')};e.onkeydown=ev=>{if(ev.key==='Enter')e.blur()}});
+  ['f_rl'].forEach(i=>{const e=$('#'+i);e.onchange=()=>{if(save())toast('Saved')};e.onkeydown=ev=>{if(ev.key==='Enter')e.blur()}});
   $('#idSave').onclick=()=>{save();toast('Saved');vBike()};
 }
 // ---- Orders: history of every order (newest first), both championships; tap one to see, edit or mark it completed ----

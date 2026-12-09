@@ -1,4 +1,4 @@
-// Service worker of the web app (computers and phones). build.js replaces 0880b46eab with a hash of the page,
+// Service worker of the web app (computers and phones). build.js replaces 74455dbcac with a hash of the page,
 // so every publish installs a fresh cache. The page is fetched from the network first (to get updates) and falls back to
 // the cache when offline or after 4 s; icons and manifest come from the cache. Requests to the server (Supabase) are not cached.
 const CACHE = 'jir-icg-__VERSION__';
